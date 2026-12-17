@@ -11,8 +11,9 @@ export default function Login() {
   const [phone, setPhone] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const valid = /^[6-9]\d{9}$/.test(phone)
   const testCode = useTestLoginCode()
+  // Test login (no SMS provider yet): any 10-digit number; otherwise a real Indian mobile.
+  const valid = (testCode ? /^\d{10}$/ : /^[6-9]\d{9}$/).test(phone)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()

@@ -3,6 +3,11 @@ import { appDb } from './db'
 import { env, isProduction, testLoginCode } from './env'
 import { ApiError } from './http'
 
+/** While test login is on (no SMS provider yet) any 10-digit number is allowed; otherwise a real Indian mobile (6-9…). */
+export function isValidPhone(phone: string): boolean {
+  return (testLoginCode() ? /^\d{10}$/ : /^[6-9]\d{9}$/).test(phone)
+}
+
 export const OTP_LENGTH = 6
 export const OTP_TTL_MS = 5 * 60 * 1000 // valid for 5 minutes
 export const MAX_VERIFY_ATTEMPTS = 5
@@ -50,7 +55,7 @@ export async function sendOtp(phone: string, ip: string | null) {
     throw new ApiError(429, 'otp_limit', 'Too many OTPs requested. Try again in 15 minutes')
   }
 
-  // Test login (TEST_LOGIN_CODE, sandbox only): the fixed code, and no SMS.
+  // Test login (on until SMS_PROVIDER is set): the fixed code 123456, and no SMS.
   const test = testLoginCode()
   const code = test ?? generateOtp()
   await otps.insertOne({

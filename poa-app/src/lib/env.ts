@@ -15,10 +15,18 @@ export const isProduction = () => process.env.NODE_ENV === 'production'
 /** The sandbox: FP_SANDBOX=true or FinPrim's sandbox host. */
 export const isSandbox = () => process.env.FP_SANDBOX === 'true' || (process.env.FP_BASE_URL ?? '').includes('://s.finprim.com')
 
-/** TEST_LOGIN_CODE=123456: every phone number's OTP is this code and no SMS is sent. Sandbox only; off when unset. */
+/** Fixed OTP used until an SMS provider is wired up. */
+export const DEFAULT_TEST_LOGIN_CODE = '123456'
+
+/**
+ * Test login: every phone number is accepted, its OTP is this fixed code and no SMS is sent.
+ * ON by default (code 123456, or TEST_LOGIN_CODE if set) until an SMS provider is added: set SMS_PROVIDER
+ * (e.g. msg91) once `deliver()` in lib/otp.ts really sends SMS, and this switches off by itself.
+ */
 export function testLoginCode(): string | null {
+  if (process.env.SMS_PROVIDER?.trim()) return null
   const code = process.env.TEST_LOGIN_CODE?.trim()
-  return code && /^\d{6}$/.test(code) && isSandbox() ? code : null
+  return code && /^\d{6}$/.test(code) ? code : DEFAULT_TEST_LOGIN_CODE
 }
 
 /** The FinPrim console and /dev viewer: always in development; in production only with CONSOLE_PASSWORD set (sandbox only). */

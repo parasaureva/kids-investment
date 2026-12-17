@@ -1,0 +1,11 @@
+# Never upload local secrets or build output with `vercel deploy` (env vars are set in Vercel instead).
+.env*
+!.env.example
+*.pem
+*.crt
+*.key
+node_modules
+.next
+.vercel
+.DS_Store
+tsconfig.tsbuildinfo

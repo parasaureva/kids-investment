@@ -225,13 +225,18 @@ npm run dev
 
 - **Root Directory:** `poa-app`. Framework: Next.js. Install `npm install`, build `npm run build` (Vercel's defaults).
   Vercel runs the app itself, so no start command is needed (`npm start` is only for running a build on your own server).
+- **From this machine with the CLI:** `npm i -g vercel`, then in `poa-app/`: `vercel login`, `vercel link`,
+  `node scripts/vercel-env.mjs` (copies `.env.local` to Vercel, certificates as text), `vercel deploy --prod`, then
+  `node scripts/vercel-env.mjs --only APP_BASE_URL --url https://<project>.vercel.app` and `vercel deploy --prod` again.
+  `.vercelignore` keeps `.env.local` and certificate files out of the upload; `vercel.json` runs functions in Mumbai (`bom1`).
 - **Environment variables:** everything in `.env.local`, except:
   - `APP_BASE_URL`: the deployed address.
   - `FUNDS_TLS_CA` / `MFDATA_TLS_CA`: the certificate **text**, in place of the `*_TLS_CA_FILE` paths (no files on Vercel).
 - **Atlas → Network Access:** allow `0.0.0.0/0` (Vercel has no fixed IPs).
+- **Test login (on by default until an SMS provider is added):** any 10-digit number logs in with OTP `123456`
+  (or `TEST_LOGIN_CODE` if set), no SMS is sent, and the login screens show it. Anyone with the link can sign in as any
+  number, including existing users. Set `SMS_PROVIDER` (e.g. `msg91`) once real SMS sending works to turn it off.
 - **Test switches** (sandbox only, i.e. `FP_SANDBOX=true`; leave unset for real users):
-  - `TEST_LOGIN_CODE=123456`: any mobile number logs in with that code, no SMS is sent, and the login screens show it.
-    Anyone with the link can then sign in as any number, including existing test users.
   - `CONSOLE_PASSWORD=…`: opens `/admin/finprim` and `/dev` behind the browser's password prompt (any username).
     Without it they return 404 in production.
 

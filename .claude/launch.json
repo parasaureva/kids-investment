@@ -4,8 +4,22 @@
     {
       "name": "poa-app",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "poa-app", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "poa-app",
+        "run",
+        "dev"
+      ],
       "port": 3000
+    },
+    {
+      "name": "poa-app-prod",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd poa-app && npm run build && npx next start -p 3100"
+      ],
+      "port": 3100
     }
   ]
 }

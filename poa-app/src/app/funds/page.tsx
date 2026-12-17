@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, errorText, inr, onboardingPath, pct, useMe, type FundCard } from '@/lib/client'
+import { api, errorText, inr, pct, useMe, type FundCard } from '@/lib/client'
 import { ChoiceChips, Note, Screen, Spinner } from '@/components/ui'
 
 type ListResponse = { funds: FundCard[]; total: number; facets?: { categories: string[]; fund_houses: string[] } }
@@ -71,12 +71,6 @@ export default function Funds() {
 
   return (
     <Screen title="Explore funds" nav wide right={!me && <Link className="btn small" href="/login">Log in</Link>}>
-      {me && !me.can_invest && (
-        <div className="note info kyc-banner">
-          <p>Complete KYC to unlock investing. It takes about 2 minutes.</p>
-          <Link className="btn small primary" href={onboardingPath(me)}>{me.onboarding_stage === 'PHONE_VERIFIED' ? 'Start KYC' : 'Continue'}</Link>
-        </div>
-      )}
       <div className="filters">
         <div className="field">
           <label htmlFor="fund-search">Search</label>

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { api, errorText, onboardingPath, useBrowserValue, useTestLoginCode, type Me } from '@/lib/client'
+import { api, errorText, useBrowserValue, useTestLoginCode, type Me } from '@/lib/client'
 import { Button, Note, Screen } from '@/components/ui'
 
 const LENGTH = 6
@@ -49,9 +49,9 @@ export default function VerifyOtp() {
     setBusy(true)
     setError('')
     try {
-      const { user } = await api<{ user: Me }>('/api/auth/otp/verify', { json: { phone, otp: value } })
+      await api<{ user: Me }>('/api/auth/otp/verify', { json: { phone, otp: value } })
       sessionStorage.removeItem('login_phone')
-      router.replace(user.onboarding_stage === 'PHONE_VERIFIED' || user.can_invest ? '/funds' : onboardingPath(user))
+      router.replace('/funds') // everyone lands on the fund list; KYC / bank are asked for only when they tap Invest
     } catch (e) {
       setError(errorText(e))
       setDigits(Array(LENGTH).fill(''))

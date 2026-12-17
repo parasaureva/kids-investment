@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { body, clientIp, handle, ok } from '@/lib/http'
-import { sendOtp } from '@/lib/otp'
+import { isValidPhone, sendOtp } from '@/lib/otp'
 
 // Step 1: user enters the mobile number → OTP is created (printed to the server log for now).
 const Body = z.object({
   phone: z.string().transform((p) => p.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, ''))
-    .pipe(z.string().regex(/^[6-9]\d{9}$/, 'Enter a 10-digit Indian mobile number')),
+    .pipe(z.string().refine(isValidPhone, 'Enter a 10-digit mobile number')),
 })
 
 export const POST = handle(async (req: Request) => {

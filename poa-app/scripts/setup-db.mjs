@@ -32,7 +32,7 @@ const collections = {
   // 1. One row per app user. Created at OTP verify with only the phone; filled in as onboarding goes on.
   users: {
     validator: schema(['phone', 'phone_verified_at', 'onboarding_stage', 'kyc_status', 'created_at', 'updated_at'], {
-      phone: { bsonType: 'string', pattern: '^[6-9][0-9]{9}$' },
+      phone: { bsonType: 'string', pattern: '^[0-9]{10}$' }, // any 10 digits while test login is on (no SMS provider yet)
       phone_verified_at: date,
       onboarding_stage: oneOf(...STAGES),
       pan: { bsonType: 'string', pattern: '^[A-Z]{5}[0-9]{4}[A-Z]$' },
