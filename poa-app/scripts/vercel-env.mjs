@@ -18,7 +18,7 @@ const value = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i +
 const dryRun = flag('--dry-run')
 const url = value('--url')?.replace(/\/+$/, '')
 const only = value('--only')?.split(',')
-const target = value('--env') ?? 'production'
+const target = value('--env') ?? 'production,preview'
 const bin = process.env.VERCEL_BIN || 'vercel'
 const tokenArgs = process.env.VERCEL_TOKEN ? ['--token', process.env.VERCEL_TOKEN] : []
 
@@ -44,7 +44,7 @@ for (const [k, v] of Object.entries(vars)) {
     out[k.replace(/_FILE$/, '')] = readFileSync(v, 'utf8').trim().replace(/\r?\n/g, '\\n') // the app turns \n back into newlines
     continue
   }
-  if (k === 'APP_BASE_URL') continue
+  if (k === 'APP_BASE_URL' || k.startsWith('VERCEL_')) continue // VERCEL_OIDC_TOKEN is written by `vercel link`, not ours
   out[k] = v
 }
 out.FP_SANDBOX = 'true'
@@ -55,8 +55,8 @@ if (!url && (!only || only.includes('APP_BASE_URL'))) console.log('APP_BASE_URL 
 
 for (const k of keys) {
   if (dryRun) { console.log(`  would set  ${k}  (${out[k].length} chars)`); continue }
-  spawnSync(bin, ['env', 'rm', k, target, '-y', ...tokenArgs], { stdio: 'ignore' }) // replace if it already exists
-  const r = spawnSync(bin, ['env', 'add', k, target, ...tokenArgs], { input: out[k], encoding: 'utf8' })
+  // --force replaces an existing value in the same environments; the value goes in on stdin (never on the command line)
+  const r = spawnSync(bin, ['env', 'add', k, '--environment', target, '--force', '--yes', ...tokenArgs], { input: out[k], encoding: 'utf8' })
   if (r.status !== 0) { console.error(`  FAILED  ${k}\n${r.stderr || r.stdout}`); process.exit(1) }
   console.log(`  set  ${k}`)
 }
