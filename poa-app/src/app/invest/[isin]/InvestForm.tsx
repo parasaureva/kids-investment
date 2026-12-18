@@ -4,21 +4,20 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { amountProblem, type AmountLimits } from '@/lib/amount'
 import { api, errorText, fieldErrors, inr, onboardingPath, useMe, type FundCard, type Order } from '@/lib/client'
-import { Button, ChoiceChips, Loading, Note, Screen } from '@/components/ui'
+import { Button, Loading, Note, Screen } from '@/components/ui'
 
-type Fund = FundCard & { purchasable: boolean; rules: { cutoff_time: string | null } | null }
-type Bank = { bank_name: string | null; account_number: string; preferred_payment_mode: 'UPI' | 'NETBANKING' | null; netbanking_supported: boolean | null }
-type Setup = { limits: AmountLimits; bank_account: Bank | null; connected: boolean }
+type Fund = FundCard & { rules: { cutoff_time: string | null } | null }
+type Bank = { bank_name: string | null; account_number: string }
+type Setup = { availability: { available: boolean; reason: string | null }; limits: AmountLimits | null; bank_account: Bank | null }
 
-// Invest (lumpsum): amount + how to pay → POST /api/orders → order page.
-// Limits come from surplo's scheme_master (POA's own limits arrive later in on_select and are re-checked there).
+// Invest (lumpsum): amount → POST /api/orders (FinPrim purchase) → the order page, which takes the consent OTP and payment.
+// Whether the fund can be bought and its limits come from FinPrim (GET /api/orders/limits/[isin]).
 export default function InvestForm({ isin }: { isin: string }) {
   const router = useRouter()
   const { me } = useMe()
   const [fund, setFund] = useState<Fund | null>(null)
   const [setup, setSetup] = useState<Setup | null>(null)
   const [amount, setAmount] = useState('')
-  const [mode, setMode] = useState<'UPI' | 'NETBANKING' | null>(null)
   const [touched, setTouched] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -33,12 +32,11 @@ export default function InvestForm({ isin }: { isin: string }) {
   if (error && !fund) return <Screen back={`/funds/${isin}`} title="Invest"><Note kind="error">{error}</Note></Screen>
   if (!me || !fund || !setup) return <Loading />
 
-  const l = setup.limits
+  const l: AmountLimits = setup.limits ?? { min: null, max: null, multiple: null, first_purchase: true }
   const value = Number(amount)
   const problem = amount ? amountProblem(value, l) : 'Enter an amount'
-  const netbankingOff = setup.bank_account?.netbanking_supported === false
-  const payWith = mode ?? (netbankingOff ? 'UPI' : setup.bank_account?.preferred_payment_mode ?? 'UPI')
-  const quick = [...new Set([l.min, 5000, 10000, 25000].filter((v): v is number => Boolean(v) && (!l.max || v! <= l.max)))].sort((a, b) => a - b).slice(0, 4)
+  const quick = [...new Set([l.min, 1000, 5000, 10000, 25000].filter((v): v is number => Boolean(v) && v! >= (l.min ?? 0) && (!l.max || v! <= l.max)))]
+    .sort((a, b) => a - b).slice(0, 4)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -47,7 +45,7 @@ export default function InvestForm({ isin }: { isin: string }) {
     setBusy(true)
     setError('')
     try {
-      const d = await api<{ order: Order }>('/api/orders', { json: { isin, amount: value, payment_mode: payWith } })
+      const d = await api<{ order: Order }>('/api/orders', { json: { isin, amount: value } })
       router.push(`/orders/${d.order.id}`)
     } catch (err) {
       setError(fieldErrors(err).amount?.[0] ?? errorText(err))
@@ -85,12 +83,9 @@ export default function InvestForm({ isin }: { isin: string }) {
           </div>
         </div>
 
-        <ChoiceChips label="Pay with" value={payWith} onChange={(v) => setMode(v as 'UPI' | 'NETBANKING')}
-          options={[{ value: 'UPI', label: 'UPI' }, ...(netbankingOff ? [] : [{ value: 'NETBANKING', label: 'Netbanking' }])]} />
         {setup.bank_account && (
           <p className="dim small">
-            Paid from {setup.bank_account.bank_name ?? 'your bank'} {setup.bank_account.account_number}. Payments must come from this account.
-            {netbankingOff ? ' This bank doesn’t support netbanking for mutual funds, so pay by UPI.' : ''}
+            You&apos;ll pay by UPI from {setup.bank_account.bank_name ?? 'your bank'} {setup.bank_account.account_number}. Payments must come from this account.
           </p>
         )}
 
@@ -98,13 +93,11 @@ export default function InvestForm({ isin }: { isin: string }) {
           Units are allotted at the NAV of the day your money reaches the fund house
           {fund.rules?.cutoff_time ? ` (if it arrives before ${fund.rules.cutoff_time.slice(0, 5)} on a working day)` : ''}.
         </Note>
-        {!setup.connected && (
-          <Note kind="warning">Ordering isn&apos;t connected to the fund platform yet. Your order will be saved as a draft; nothing is sent and no money is taken.</Note>
-        )}
+        {!setup.availability.available && <Note kind="warning">{setup.availability.reason}</Note>}
         {error && <Note kind="error">{error}</Note>}
         <div className="spacer" />
-        <Button primary type="submit" loading={busy} disabled={!fund.purchasable}>
-          {problem ? 'Continue' : `Continue with ${inr(value)}`}
+        <Button primary type="submit" loading={busy} disabled={!setup.availability.available}>
+          {problem ? 'Place order' : `Place order for ${inr(value)}`}
         </Button>
       </form>
     </Screen>

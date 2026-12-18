@@ -1,0 +1,1267 @@
+{
+  "collection": "ref_country",
+  "key": "api_value",
+  "endpoints": [
+    "POST /poa/kyc_forms",
+    "PATCH /poa/kyc_forms",
+    "GET /poa/kyc_forms/:id",
+    "POST /v2/investor_profiles",
+    "POST /v2/addresses",
+    "POST /v2/related_parties"
+  ],
+  "field": "country_of_birth, citizenship_countries, nationality_country, *_tax_residency.country, address.country",
+  "source_urls": [
+    "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters",
+    "https://fintechprimitives.com/docs/api/#create-an-investor-profile",
+    "https://www.iso.org/iso-3166-country-codes.html"
+  ],
+  "complete": true,
+  "note": null,
+  "documents": [
+    {
+      "api_value": "AF",
+      "description": "Afghanistan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AX",
+      "description": "Åland Islands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AL",
+      "description": "Albania",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "DZ",
+      "description": "Algeria",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AS",
+      "description": "American Samoa",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AD",
+      "description": "Andorra",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AO",
+      "description": "Angola",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AI",
+      "description": "Anguilla",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AQ",
+      "description": "Antarctica",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AG",
+      "description": "Antigua and Barbuda",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AR",
+      "description": "Argentina",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AM",
+      "description": "Armenia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AW",
+      "description": "Aruba",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AU",
+      "description": "Australia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AT",
+      "description": "Austria",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AZ",
+      "description": "Azerbaijan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BS",
+      "description": "Bahamas",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BH",
+      "description": "Bahrain",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BD",
+      "description": "Bangladesh",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BB",
+      "description": "Barbados",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BY",
+      "description": "Belarus",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BE",
+      "description": "Belgium",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BZ",
+      "description": "Belize",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BJ",
+      "description": "Benin",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BM",
+      "description": "Bermuda",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BT",
+      "description": "Bhutan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BO",
+      "description": "Bolivia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BQ",
+      "description": "Bonaire, Sint Eustatius and Saba",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BA",
+      "description": "Bosnia and Herzegovina",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BW",
+      "description": "Botswana",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BV",
+      "description": "Bouvet Island",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BR",
+      "description": "Brazil",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "IO",
+      "description": "British Indian Ocean Territory",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BN",
+      "description": "Brunei Darussalam",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BG",
+      "description": "Bulgaria",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BF",
+      "description": "Burkina Faso",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BI",
+      "description": "Burundi",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CV",
+      "description": "Cabo Verde",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "KH",
+      "description": "Cambodia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CM",
+      "description": "Cameroon",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CA",
+      "description": "Canada",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "KY",
+      "description": "Cayman Islands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CF",
+      "description": "Central African Republic",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TD",
+      "description": "Chad",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CL",
+      "description": "Chile",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CN",
+      "description": "China",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CX",
+      "description": "Christmas Island",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CC",
+      "description": "Cocos (Keeling) Islands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CO",
+      "description": "Colombia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "KM",
+      "description": "Comoros",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CG",
+      "description": "Congo",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CD",
+      "description": "Congo (Democratic Republic)",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CK",
+      "description": "Cook Islands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CR",
+      "description": "Costa Rica",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CI",
+      "description": "Côte d'Ivoire",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "HR",
+      "description": "Croatia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CU",
+      "description": "Cuba",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CW",
+      "description": "Curaçao",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CY",
+      "description": "Cyprus",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CZ",
+      "description": "Czechia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "DK",
+      "description": "Denmark",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "DJ",
+      "description": "Djibouti",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "DM",
+      "description": "Dominica",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "DO",
+      "description": "Dominican Republic",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "EC",
+      "description": "Ecuador",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "EG",
+      "description": "Egypt",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SV",
+      "description": "El Salvador",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GQ",
+      "description": "Equatorial Guinea",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "ER",
+      "description": "Eritrea",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "EE",
+      "description": "Estonia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SZ",
+      "description": "Eswatini",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "ET",
+      "description": "Ethiopia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "FK",
+      "description": "Falkland Islands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "FO",
+      "description": "Faroe Islands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "FJ",
+      "description": "Fiji",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "FI",
+      "description": "Finland",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "FR",
+      "description": "France",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GF",
+      "description": "French Guiana",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PF",
+      "description": "French Polynesia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TF",
+      "description": "French Southern Territories",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GA",
+      "description": "Gabon",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GM",
+      "description": "Gambia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GE",
+      "description": "Georgia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "DE",
+      "description": "Germany",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GH",
+      "description": "Ghana",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GI",
+      "description": "Gibraltar",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GR",
+      "description": "Greece",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GL",
+      "description": "Greenland",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GD",
+      "description": "Grenada",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GP",
+      "description": "Guadeloupe",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GU",
+      "description": "Guam",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GT",
+      "description": "Guatemala",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GG",
+      "description": "Guernsey",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GN",
+      "description": "Guinea",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GW",
+      "description": "Guinea-Bissau",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GY",
+      "description": "Guyana",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "HT",
+      "description": "Haiti",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "HM",
+      "description": "Heard Island and McDonald Islands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "VA",
+      "description": "Holy See",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "HN",
+      "description": "Honduras",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "HK",
+      "description": "Hong Kong",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "HU",
+      "description": "Hungary",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "IS",
+      "description": "Iceland",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "IN",
+      "description": "India",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "ID",
+      "description": "Indonesia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "IR",
+      "description": "Iran",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "IQ",
+      "description": "Iraq",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "IE",
+      "description": "Ireland",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "IM",
+      "description": "Isle of Man",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "IL",
+      "description": "Israel",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "IT",
+      "description": "Italy",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "JM",
+      "description": "Jamaica",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "JP",
+      "description": "Japan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "JE",
+      "description": "Jersey",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "JO",
+      "description": "Jordan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "KZ",
+      "description": "Kazakhstan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "KE",
+      "description": "Kenya",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "KI",
+      "description": "Kiribati",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "KP",
+      "description": "Korea (North)",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "KR",
+      "description": "Korea (South)",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "KW",
+      "description": "Kuwait",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "KG",
+      "description": "Kyrgyzstan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "LA",
+      "description": "Laos",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "LV",
+      "description": "Latvia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "LB",
+      "description": "Lebanon",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "LS",
+      "description": "Lesotho",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "LR",
+      "description": "Liberia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "LY",
+      "description": "Libya",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "LI",
+      "description": "Liechtenstein",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "LT",
+      "description": "Lithuania",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "LU",
+      "description": "Luxembourg",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MO",
+      "description": "Macao",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MG",
+      "description": "Madagascar",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MW",
+      "description": "Malawi",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MY",
+      "description": "Malaysia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MV",
+      "description": "Maldives",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "ML",
+      "description": "Mali",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MT",
+      "description": "Malta",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MH",
+      "description": "Marshall Islands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MQ",
+      "description": "Martinique",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MR",
+      "description": "Mauritania",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MU",
+      "description": "Mauritius",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "YT",
+      "description": "Mayotte",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MX",
+      "description": "Mexico",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "FM",
+      "description": "Micronesia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MD",
+      "description": "Moldova",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MC",
+      "description": "Monaco",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MN",
+      "description": "Mongolia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "ME",
+      "description": "Montenegro",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MS",
+      "description": "Montserrat",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MA",
+      "description": "Morocco",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MZ",
+      "description": "Mozambique",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MM",
+      "description": "Myanmar",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "NA",
+      "description": "Namibia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "NR",
+      "description": "Nauru",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "NP",
+      "description": "Nepal",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "NL",
+      "description": "Netherlands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "NC",
+      "description": "New Caledonia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "NZ",
+      "description": "New Zealand",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "NI",
+      "description": "Nicaragua",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "NE",
+      "description": "Niger",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "NG",
+      "description": "Nigeria",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "NU",
+      "description": "Niue",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "NF",
+      "description": "Norfolk Island",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MK",
+      "description": "North Macedonia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MP",
+      "description": "Northern Mariana Islands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "NO",
+      "description": "Norway",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "OM",
+      "description": "Oman",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PK",
+      "description": "Pakistan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PW",
+      "description": "Palau",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PS",
+      "description": "Palestine",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PA",
+      "description": "Panama",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PG",
+      "description": "Papua New Guinea",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PY",
+      "description": "Paraguay",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PE",
+      "description": "Peru",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PH",
+      "description": "Philippines",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PN",
+      "description": "Pitcairn",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PL",
+      "description": "Poland",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PT",
+      "description": "Portugal",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PR",
+      "description": "Puerto Rico",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "QA",
+      "description": "Qatar",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "RE",
+      "description": "Réunion",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "RO",
+      "description": "Romania",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "RU",
+      "description": "Russian Federation",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "RW",
+      "description": "Rwanda",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "BL",
+      "description": "Saint Barthélemy",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SH",
+      "description": "Saint Helena, Ascension and Tristan da Cunha",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "KN",
+      "description": "Saint Kitts and Nevis",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "LC",
+      "description": "Saint Lucia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "MF",
+      "description": "Saint Martin (French part)",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "PM",
+      "description": "Saint Pierre and Miquelon",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "VC",
+      "description": "Saint Vincent and the Grenadines",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "WS",
+      "description": "Samoa",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SM",
+      "description": "San Marino",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "ST",
+      "description": "Sao Tome and Principe",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SA",
+      "description": "Saudi Arabia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SN",
+      "description": "Senegal",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "RS",
+      "description": "Serbia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SC",
+      "description": "Seychelles",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SL",
+      "description": "Sierra Leone",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SG",
+      "description": "Singapore",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SX",
+      "description": "Sint Maarten (Dutch part)",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SK",
+      "description": "Slovakia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SI",
+      "description": "Slovenia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SB",
+      "description": "Solomon Islands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SO",
+      "description": "Somalia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "ZA",
+      "description": "South Africa",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GS",
+      "description": "South Georgia and the South Sandwich Islands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SS",
+      "description": "South Sudan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "ES",
+      "description": "Spain",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "LK",
+      "description": "Sri Lanka",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SD",
+      "description": "Sudan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SR",
+      "description": "Suriname",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SJ",
+      "description": "Svalbard and Jan Mayen",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SE",
+      "description": "Sweden",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "CH",
+      "description": "Switzerland",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "SY",
+      "description": "Syria",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TW",
+      "description": "Taiwan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TJ",
+      "description": "Tajikistan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TZ",
+      "description": "Tanzania",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TH",
+      "description": "Thailand",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TL",
+      "description": "Timor-Leste",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TG",
+      "description": "Togo",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TK",
+      "description": "Tokelau",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TO",
+      "description": "Tonga",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TT",
+      "description": "Trinidad and Tobago",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TN",
+      "description": "Tunisia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TR",
+      "description": "Türkiye",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TM",
+      "description": "Turkmenistan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TC",
+      "description": "Turks and Caicos Islands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "TV",
+      "description": "Tuvalu",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "UG",
+      "description": "Uganda",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "UA",
+      "description": "Ukraine",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "AE",
+      "description": "United Arab Emirates",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "GB",
+      "description": "United Kingdom",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "US",
+      "description": "United States",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "UM",
+      "description": "United States Minor Outlying Islands",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "UY",
+      "description": "Uruguay",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "UZ",
+      "description": "Uzbekistan",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "VU",
+      "description": "Vanuatu",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "VE",
+      "description": "Venezuela",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "VN",
+      "description": "Viet Nam",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "VG",
+      "description": "Virgin Islands (British)",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "VI",
+      "description": "Virgin Islands (U.S.)",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "WF",
+      "description": "Wallis and Futuna",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "EH",
+      "description": "Western Sahara",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "YE",
+      "description": "Yemen",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "ZM",
+      "description": "Zambia",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    },
+    {
+      "api_value": "ZW",
+      "description": "Zimbabwe",
+      "source_url": "https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters"
+    }
+  ]
+}

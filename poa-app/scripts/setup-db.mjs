@@ -1,9 +1,11 @@
 // Creates the collections, with $jsonSchema validators and indexes, in three databases:
 //   poa_user_data  the investor's details: bank_accounts, investor_profiles, email_addresses, phone_numbers, addresses, related_parties,
 //                  investment_accounts
-//   poa_app        the app: users, OTPs, sessions, consents, KYC, checks, orders, FinPrim orders and payments, logs
+//   poa_app        the app: users, OTPs, consents, KYC, checks, orders, FinPrim orders and payments, logs
 //   poa_reports    FinPrim report rows (fp_report_*)
 //   node --env-file=.env.local scripts/setup-db.mjs
+//   node --env-file=.env.local scripts/setup-db.mjs --only=consents,users   only these collections (others untouched)
+// Logins need no table: the session is a signed cookie (src/lib/session.ts).
 // Safe to rerun: existing collections are kept (validators are updated with collMod), nothing is dropped.
 import { MongoClient } from 'mongodb'
 
@@ -32,7 +34,7 @@ const collections = {
   // 1. One row per app user. Created at OTP verify with only the phone; filled in as onboarding goes on.
   users: {
     validator: schema(['phone', 'phone_verified_at', 'onboarding_stage', 'kyc_status', 'created_at', 'updated_at'], {
-      phone: { bsonType: 'string', pattern: '^[0-9]{10}$' }, // any 10 digits while test login is on (no SMS provider yet)
+      phone: { bsonType: 'string', pattern: '^[6-9][0-9]{9}$' }, // Indian mobile: 10 digits starting 6–9
       phone_verified_at: date,
       onboarding_stage: oneOf(...STAGES),
       pan: { bsonType: 'string', pattern: '^[A-Z]{5}[0-9]{4}[A-Z]$' },
@@ -60,7 +62,7 @@ const collections = {
     validator: schema(['phone', 'otp_hash', 'purpose', 'expires_at', 'attempts', 'created_at'], {
       phone: str,
       otp_hash: str,
-      purpose: oneOf('login'),
+      purpose: oneOf('login', 'order_consent'),
       expires_at: date,
       attempts: int,
       verified_at: dateOrNull,
@@ -70,24 +72,11 @@ const collections = {
     indexes: [[{ expires_at: 1 }, { expireAfterSeconds: 0 }], [{ phone: 1, created_at: -1 }]],
   },
 
-  // 3. Login sessions. The cookie holds a random token; only its hash is stored.
-  sessions: {
-    validator: schema(['user_id', 'token_hash', 'expires_at', 'created_at'], {
-      user_id: id,
-      token_hash: str,
-      user_agent: strOrNull,
-      ip: strOrNull,
-      expires_at: date,
-      created_at: date,
-    }),
-    indexes: [[{ token_hash: 1 }, { unique: true }], [{ user_id: 1 }], [{ expires_at: 1 }, { expireAfterSeconds: 0 }]],
-  },
-
   // 4. What the user agreed to, word for word, and when.
   consents: {
     validator: schema(['user_id', 'type', 'text', 'version', 'accepted_at'], {
       user_id: id,
-      type: oneOf('kyc_data_consent', 'kyc_declarations', 'bank_verification'),
+      type: oneOf('kyc_data_consent', 'kyc_declarations', 'bank_verification', 'nominee_opt_out', 'order_consent'),
       text: str,
       version: str,
       accepted_at: date,
@@ -373,7 +362,7 @@ const collections = {
 
 // ── FinPrim console (src/app/admin/finprim): what each FinPrim call returned, one collection per resource ──
 // https://fintechprimitives.com/docs/api/cybrillapoa/ — `data` holds FinPrim's full object, `state` its status.
-const FP_COLLECTIONS = ['fp_partners', 'fp_files', 'investor_profiles', 'addresses', 'phone_numbers',
+const FP_COLLECTIONS = ['fp_partners', 'investor_profiles', 'addresses', 'phone_numbers',
   'email_addresses', 'related_parties', 'investment_accounts', 'fp_purchases', 'fp_redemptions', 'fp_switches',
   'fp_purchase_plans', 'fp_redemption_plans', 'fp_switch_plans', 'fp_plan_modifications', 'fp_folio_input_details',
   'fp_settlement_details', 'fp_mandates', 'fp_payments', 'fp_events', 'fp_webhooks']
@@ -394,14 +383,6 @@ for (const name of ['bank_accounts', 'investor_profiles', 'email_addresses', 'ph
   delete collections[name]
 }
 
-// Every create / modify / action from the console that changed a FinPrim object.
-collections.fp_history = {
-  validator: schema(['resource', 'fp_id', 'op', 'at'], {
-    resource: str, fp_id: str, op: str, user_id: { bsonType: ['objectId', 'null'] }, from: strOrNull, to: strOrNull, at: date,
-  }),
-  indexes: [[{ resource: 1, fp_id: 1, at: 1 }], [{ at: -1 }]],
-}
-
 // ── FinPrim reports (console → Reports tab), in their own database `poa_reports`: one collection per report ──
 // https://fintechprimitives.com/docs/api/cybrillapoa/#other-reports. Columns and types as FinPrim returns them; keep
 // these in step with the report() entries in src/lib/fp/catalog.ts. Saved by src/lib/fp/reports.ts.
@@ -410,10 +391,12 @@ const REPORT_COLUMNS = {
   fund_scheme_category_wise_aum_summary: 'fund_category value:number',
   mf_purchase_list: 'id old_id:integer mf_investment_account folio_number state amount:number allotted_units:number purchased_amount:number purchased_price:number scheme type scheduled_on traded_on',
   mf_redemption_list: 'object id old_id:integer mf_investment_account folio_number state amount:number redeemed_units:number redeemed_amount:number redeemed_price:number failure_reason scheme type plan reversed_at scheduled_on traded_on order_reference',
+  // Built by the app (src/lib/fp/kyc-report.ts), not FinPrim: one row per user who started KYC, all text.
+  kyc_report: 'user_id phone pan name date_of_birth email onboarding_stage kyc_status readiness_status readiness_code readiness_reason pan_check name_check date_of_birth_check pre_verification_id pre_verification_status checked_at kyc_form_id kyc_form_type kyc_form_status kyc_form_reason fields_needed digilocker_status esign_status signature_provided residential_status gender marital_status father_name spouse_name occupation_type income_slab pep_details country_of_birth place_of_birth nationality_country citizenship_countries tax_residency_other_than_india aadhaar_last4 bank_account_verified user_created_at kyc_form_updated_at',
   transaction_list: 'folio_number primary_investor_name isin type amount:number units:number traded_on traded_at:number corporate_action rta_product_code rta_order_reference rta_investment_option',
 }
 // Reports saved once per value of this column (src/lib/fp/catalog.ts `unique`): a run updates the document, never copies it.
-const REPORT_UNIQUE = { mf_purchase_list: 'id' }
+const REPORT_UNIQUE = { mf_purchase_list: 'id', kyc_report: 'user_id' }
 const colType = { string: strOrNull, number: { bsonType: ['double', 'int', 'long', 'decimal', 'null'] }, integer: { bsonType: ['int', 'long', 'null'] } }
 const reportCollections = {}
 for (const [name, spec] of Object.entries(REPORT_COLUMNS)) {
@@ -434,7 +417,11 @@ for (const [name, spec] of Object.entries(REPORT_COLUMNS)) {
 }
 
 // Creates (or updates) each collection with its validator and indexes in one database.
-async function setUp(db, dbLabel, colls) {
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',').map((n) => n.trim()).filter(Boolean)
+
+async function setUp(db, dbLabel, all) {
+  const colls = only ? Object.fromEntries(Object.entries(all).filter(([name]) => only.includes(name))) : all
+  if (!Object.keys(colls).length) return
   const existing = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name))
   console.log(`Setting up ${Object.keys(colls).length} collections in "${dbLabel}"`)
   for (const [name, { validator, indexes }] of Object.entries(colls)) {

@@ -12,8 +12,9 @@ export default function Login() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const testCode = useTestLoginCode()
-  // Test login (no SMS provider yet): any 10-digit number; otherwise a real Indian mobile.
-  const valid = (testCode ? /^\d{10}$/ : /^[6-9]\d{9}$/).test(phone)
+  // Indian mobile numbers only: 10 digits starting with 6, 7, 8 or 9.
+  const valid = /^[6-9]\d{9}$/.test(phone)
+  const badStart = phone.length > 0 && !/^[6-9]/.test(phone)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -45,9 +46,10 @@ export default function Login() {
         </div>
         {testCode && (
           <Note kind="warning">
-            <strong>Test mode:</strong> any 10-digit mobile number works and no SMS is sent. The OTP is <strong>{testCode}</strong>.
+            <strong>Test mode:</strong> any mobile number starting with 6–9 works and no SMS is sent. The OTP is <strong>{testCode}</strong>.
           </Note>
         )}
+        {badStart && <Note kind="error">Mobile numbers start with 6, 7, 8 or 9.</Note>}
         {error && <Note kind="error">{error}</Note>}
         <div className="spacer" />
         <Button primary type="submit" disabled={!valid} loading={busy}>Get OTP</Button>

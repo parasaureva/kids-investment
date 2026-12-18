@@ -19,7 +19,7 @@ export const isSandbox = () => process.env.FP_SANDBOX === 'true' || (process.env
 export const DEFAULT_TEST_LOGIN_CODE = '123456'
 
 /**
- * Test login: every phone number is accepted, its OTP is this fixed code and no SMS is sent.
+ * Test login: every Indian mobile number (starting 6–9) is accepted, its OTP is this fixed code and no SMS is sent.
  * ON by default (code 123456, or TEST_LOGIN_CODE if set) until an SMS provider is added: set SMS_PROVIDER
  * (e.g. msg91) once `deliver()` in lib/otp.ts really sends SMS, and this switches off by itself.
  */

@@ -14,7 +14,7 @@ type Bank = {
 }
 
 // Bank account (after KYC): POST /api/bank-accounts (→ POA penny drop via /poa/pre_verifications),
-// then poll GET /api/bank-accounts/[id] until verified → user becomes READY.
+// then poll GET /api/bank-accounts/[id] until verified → /onboarding (investor details on FinPrim).
 export default function BankPage() {
   const router = useRouter()
   const { me, reload } = useMe()
@@ -131,10 +131,10 @@ export default function BankPage() {
           {bank.verification_status === 'verified' && (
             <>
               <h2>Bank account verified</h2>
-              <p className="dim">{bank.bank_name} {bank.account_number}. You&apos;re ready to invest.</p>
+              <p className="dim">{bank.bank_name} {bank.account_number}. A few more details and you&apos;re ready to invest.</p>
               {bank.netbanking_supported === false && <Note kind="warning">This bank doesn&apos;t support netbanking for basket orders; use UPI.</Note>}
               {error && <Note kind="error">{error}</Note>}
-              <Link className="btn primary" href="/funds">Start investing</Link>
+              <Link className="btn primary" href="/onboarding">Continue</Link>
               {process.env.NODE_ENV !== 'production' && (
                 <>
                   <Note>Development test: recheck KYC using the PAN already saved on this account.</Note>

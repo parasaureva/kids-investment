@@ -2,7 +2,7 @@ import { ObjectId, type WithId, type Document } from 'mongodb'
 import { decrypt } from './crypto'
 import { appDb, userDataDb } from './db'
 import { ApiError } from './http'
-import { advanceStage, savePreVerification, type PoaPreVerification } from './kyc'
+import { savePreVerification, type PoaPreVerification } from './kyc'
 import { poa } from './poa'
 
 // Bank accounts are verified with POA pre-verification (penny drop). POA does not store bank accounts itself,
@@ -35,7 +35,7 @@ export async function startBankCheck(user: WithId<Document>, account: WithId<Doc
   return pv
 }
 
-/** Polls the bank check; when verified, makes it the default account and moves the user to READY. */
+/** Polls the bank check; when verified, makes it the default account. (READY comes later, once the FinPrim investment account exists: src/lib/onboarding.ts.) */
 export async function refreshBankCheck(user: WithId<Document>, account: WithId<Document>) {
   if (account.verification_status !== 'pending' || !account.pre_verification_id) return account
   const pv = await poa<PoaPreVerification>('GET', `/poa/pre_verifications/${account.pre_verification_id}`, { userId: user._id })
@@ -58,7 +58,6 @@ export async function refreshBankCheck(user: WithId<Document>, account: WithId<D
     await (await appDb()).collection('users').updateOne({ _id: user._id }, {
       $set: {
         ...(makeDefault ? { default_bank_account_id: account._id } : {}),
-        onboarding_stage: user.kyc_status === 'VERIFIED' ? advanceStage(user.onboarding_stage, 'READY') : user.onboarding_stage,
         updated_at: now,
       },
     })

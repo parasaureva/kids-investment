@@ -28,7 +28,9 @@ export function nextStep(u: WithId<Document>) {
         ? 'complete the KYC form: POST/PATCH/GET /api/kyc/form'
         : 'check KYC result: GET /api/kyc/status'
     case 'KYC_SUBMITTED': return 'wait for KRA approval: POST /api/kyc/recheck'
-    case 'KYC_VERIFIED': return 'add a bank account: POST /api/bank-accounts'
+    case 'KYC_VERIFIED': return u.default_bank_account_id
+      ? 'set up the investor on FinPrim: GET /api/onboarding, then POST /api/onboarding/{details,address,nominee,finish}'
+      : 'add a bank account: POST /api/bank-accounts'
     case 'READY': return 'invest'
     default: return null
   }

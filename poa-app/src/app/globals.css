@@ -17,6 +17,7 @@
   --gap: 16px;
   --narrow: 480px;   /* forms: login, KYC, bank */
   --wide: 1120px;    /* lists: funds, profile, dev */
+  --roomy: 880px;    /* long forms: investor details (two columns on laptops) */
   --nav-height: 60px;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
@@ -24,6 +25,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 15px; line-height: 1.45; }
 a { color: inherit; }
+button.link { background: none; border: 0; padding: 0; color: var(--text); text-decoration: underline; cursor: pointer; font-size: inherit; }
 button, input, select { font: inherit; color: inherit; }
 
 /* Layout: phone first. Screens are either `narrow` (forms) or `wide` (lists); both centre on bigger screens. */
@@ -31,6 +33,10 @@ button, input, select { font: inherit; color: inherit; }
 .screen { flex: 1; display: flex; flex-direction: column; padding: 16px 20px 24px; gap: var(--gap);
   width: 100%; max-width: var(--narrow); margin: 0 auto; }
 .screen.wide { max-width: var(--wide); }
+.screen.roomy { max-width: var(--roomy); }
+/* Form fields side by side on bigger screens (1 column on phones). `.full` spans the whole row. */
+.form-grid { display: grid; grid-template-columns: 1fr; gap: var(--gap); align-items: start; }
+.section-title { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-dim); margin-top: 8px; }
 .screen.with-nav { padding-bottom: 88px; }
 
 /* Grids used by lists: 1 column on phones, 2 on tablets, 3 on desktops. */
@@ -143,10 +149,15 @@ pre.json { white-space: pre-wrap; word-break: break-all; font-size: 11px; color:
     border-radius: var(--radius); min-height: 0; }
   .screen.narrow .spacer { flex: 0 0 8px; }
   .screen.narrow .center { flex: 0 0 auto; padding: 24px 0; }
-  .screen.narrow .input, .screen.narrow .chip:not(.on), .screen.narrow .prefix-input, .screen.narrow .otp input { background: var(--bg); }
+  /* background-color, not background: the shorthand would wipe out the dropdown arrow on select.input. */
+  .screen.narrow .input, .screen.narrow .chip:not(.on), .screen.narrow .prefix-input, .screen.narrow .otp input { background-color: var(--bg); }
   .screen.narrow .note.info { background: var(--info-bg); }
   .screen.narrow .card { background: var(--bg); }
   .otp { max-width: 380px; }
+  .form-grid { grid-template-columns: 1fr 1fr; column-gap: 20px; }
+  .form-grid > .full { grid-column: 1 / -1; }
+  .screen.roomy .kv.cols { grid-template-columns: auto 1fr auto 1fr; column-gap: 24px; }
+  .screen.roomy .kv.cols dd { text-align: left; }
 }
 
 /* ── Desktops (≥ 1024 px) ──────────────────────────────────────────────────── */

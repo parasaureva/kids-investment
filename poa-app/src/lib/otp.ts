@@ -3,9 +3,10 @@ import { appDb } from './db'
 import { env, isProduction, testLoginCode } from './env'
 import { ApiError } from './http'
 
-/** While test login is on (no SMS provider yet) any 10-digit number is allowed; otherwise a real Indian mobile (6-9…). */
+/** An Indian mobile number: 10 digits starting with 6, 7, 8 or 9 (test login too). */
+export const PHONE_ERROR = 'Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9'
 export function isValidPhone(phone: string): boolean {
-  return (testLoginCode() ? /^\d{10}$/ : /^[6-9]\d{9}$/).test(phone)
+  return /^[6-9]\d{9}$/.test(phone)
 }
 
 export const OTP_LENGTH = 6
@@ -42,7 +43,10 @@ async function deliver(phone: string, code: string) {
   console.log(`\n[OTP] +91 ${phone} → ${code}  (valid ${OTP_TTL_MS / 60000} min)\n`)
 }
 
-export async function sendOtp(phone: string, ip: string | null) {
+/** What an OTP is for: logging in, or the investor's consent to one order (SEBI two-factor consent). */
+export type OtpPurpose = 'login' | 'order_consent'
+
+export async function sendOtp(phone: string, ip: string | null, purpose: OtpPurpose = 'login') {
   const db = await appDb()
   const otps = db.collection('otp_requests')
   const now = Date.now()
@@ -59,7 +63,7 @@ export async function sendOtp(phone: string, ip: string | null) {
   const test = testLoginCode()
   const code = test ?? generateOtp()
   await otps.insertOne({
-    phone, otp_hash: hashOtp(code), purpose: 'login', expires_at: new Date(now + OTP_TTL_MS),
+    phone, otp_hash: hashOtp(code), purpose, expires_at: new Date(now + OTP_TTL_MS),
     attempts: 0, verified_at: null, ip, created_at: new Date(now),
   })
   if (!test) await deliver(phone, code)
@@ -67,10 +71,10 @@ export async function sendOtp(phone: string, ip: string | null) {
 }
 
 /** Checks the latest unused OTP for the phone. Attempts are claimed atomically before comparing. */
-export async function verifyOtp(phone: string, code: string) {
+export async function verifyOtp(phone: string, code: string, purpose: OtpPurpose = 'login') {
   const otps = (await appDb()).collection('otp_requests')
   const latest = await otps.findOne(
-    { phone, purpose: 'login', verified_at: null, expires_at: { $gt: new Date() } },
+    { phone, purpose, verified_at: null, expires_at: { $gt: new Date() } },
     { sort: { created_at: -1 } },
   )
   if (!latest) throw new ApiError(400, 'otp_expired', 'OTP expired or not requested. Ask for a new one')

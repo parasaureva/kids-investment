@@ -1,6 +1,7 @@
 // Loads every data/<collection>.json into MongoDB.
 //   npm run refs:seed        → uses MONGODB_URI and REFERENCES_DB from poa-app/.env.local (same database settings as the app)
 //   MONGODB_URI=mongodb://localhost:27017 node master-db/seed.mjs
+//   npm run refs:seed -- --only=ref_country   one table only (the others in MongoDB are not touched)
 // For each collection: compares the data file with what is in MongoDB, row by row (matched on the file's `key`:
 // api_value, or description in the tables whose docs give no API value, or ifsc_prefix for banks).
 //   - unchanged row  → keeps its _id, created_at and updated_at
@@ -22,7 +23,11 @@ if (!uri) {
 }
 
 const dataDir = join(dirname(fileURLToPath(import.meta.url)), 'data')
-const files = readdirSync(dataDir).filter((f) => f.endsWith('.json')).sort()
+// --only=ref_country,ref_gender   load just these tables; others in MongoDB are left exactly as they are.
+const only = process.argv.find((x) => x.startsWith('--only='))?.slice(7).split(',').map((n) => n.trim()).filter(Boolean)
+const allFiles = readdirSync(dataDir).filter((f) => f.endsWith('.json')).sort()
+const files = only ? allFiles.filter((f) => only.includes(f.replace(/\.json$/, ''))) : allFiles
+if (only && files.length !== only.length) { console.error(`No data file for: ${only.filter((n) => !files.includes(`${n}.json`)).join(', ')}`); process.exit(1) }
 
 const validator = {
   $jsonSchema: {
@@ -50,7 +55,7 @@ try {
 
   // Drop ref_* tables left over from an earlier build that no longer have a data file.
   const current = new Set(files.map((f) => f.replace(/\.json$/, '')))
-  const stale = [...existing].filter((n) => n.startsWith('ref_') && !current.has(n)).sort()
+  const stale = only ? [] : [...existing].filter((n) => n.startsWith('ref_') && !current.has(n)).sort() // never with --only
   for (const name of stale) await db.collection(name).drop()
   if (stale.length) console.log(`Dropped ${stale.length} old tables: ${stale.join(', ')}`)
 
@@ -88,9 +93,14 @@ try {
     const { collection, key, endpoints, field, source_urls, complete, note, documents } = JSON.parse(readFileSync(join(dataDir, file), 'utf8'))
     return { collection, key, field, endpoints, source_urls, complete, note, document_count: documents.length }
   })
-  if (existing.has('_catalog')) await db.collection('_catalog').drop()
-  await db.collection('_catalog').insertMany(catalog)
-  console.log(`  ${'_catalog'.padEnd(30)} ${catalog.length}`)
+  if (only) {
+    // Only update rows in an existing catalogue; never create it from a partial seed.
+    if (existing.has('_catalog')) for (const row of catalog) await db.collection('_catalog').replaceOne({ collection: row.collection }, row, { upsert: true })
+  } else {
+    if (existing.has('_catalog')) await db.collection('_catalog').drop()
+    await db.collection('_catalog').insertMany(catalog)
+  }
+  if (!only || existing.has('_catalog')) console.log(`  ${'_catalog'.padEnd(30)} ${catalog.length}`)
   console.log('Done.')
 } finally {
   await client.close()

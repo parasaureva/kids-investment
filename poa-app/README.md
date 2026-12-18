@@ -55,7 +55,7 @@ Four databases on the same cluster:
 | Database | What's in it |
 |---|---|
 | **`poa_user_data`** (`USER_DATA_DB`) | The investor's details: `bank_accounts`, `investor_profiles`, `email_addresses`, `phone_numbers`, `addresses`, `related_parties` (nominees), `investment_accounts`. Named without the `fp_` prefix |
-| **`poa_app`** (`APP_DB`) | The app: `users`, `kyc_details`, OTPs, sessions, consents, checks, POA logs, ONDC orders, FinPrim orders / plans / payments / mandates, `fp_history` |
+| **`poa_app`** (`APP_DB`) | The app: `users`, `kyc_details`, OTPs, sessions, consents, checks, POA logs, ONDC orders, FinPrim orders / plans / payments / mandates |
 | **`poa_reports`** (`REPORTS_DB`) | FinPrim report rows (`fp_report_*`) |
 | **`poa_references`** (`REFERENCES_DB`) | The `ref_*` tables built from the POA docs (dropdowns + validation). Built and loaded by `master-db/` (`npm run refs:seed`), not by setup-db. See [master-db/README.md](master-db/README.md) |
 
@@ -155,8 +155,8 @@ each with **Create · Modify · Fetch · List all · More actions** tabs, to tes
   `GET /api/admin/fp/settings`, `GET /api/admin/fp/users`. All return 404 in production.
 - **Storage**: what FinPrim returns is upserted into `fp_<resource>` in `poa_app` (`fp_id`, `user_id`, `state`, `data`).
   Investor details go to `poa_user_data` without the prefix (`investor_profiles`, `email_addresses`, `phone_numbers`,
-  `addresses`, `related_parties`, `investment_accounts`); bank accounts to `poa_user_data.bank_accounts`, merged with the app's copy (see Tables). Every change goes to
-  `fp_history`; every call is logged (masked) in `poa_api_logs` with `service: "finprim"`. Run `node --env-file=.env.local scripts/setup-db.mjs` once.
+  `addresses`, `related_parties`, `investment_accounts`); bank accounts to `poa_user_data.bank_accounts`, merged with the app's copy (see Tables). Every call
+  is logged (masked) in `poa_api_logs` with `service: "finprim"`. Run `node --env-file=.env.local scripts/setup-db.mjs` once.
 - **Nominees** (Create a Related Party): enter the date of birth first. 18 or older → the nominee's own email, phone,
   address and one ID proof (PAN, Aadhaar last 4 digits, passport or driving licence); under 18 → the guardian's name,
   email, phone, address and one ID proof (`guardian_*` fields). Only that set is checked and sent
@@ -233,7 +233,7 @@ npm run dev
   - `APP_BASE_URL`: the deployed address.
   - `FUNDS_TLS_CA` / `MFDATA_TLS_CA`: the certificate **text**, in place of the `*_TLS_CA_FILE` paths (no files on Vercel).
 - **Atlas → Network Access:** allow `0.0.0.0/0` (Vercel has no fixed IPs).
-- **Test login (on by default until an SMS provider is added):** any 10-digit number logs in with OTP `123456`
+- **Test login (on by default until an SMS provider is added):** any mobile number starting with 6–9 logs in with OTP `123456`
   (or `TEST_LOGIN_CODE` if set), no SMS is sent, and the login screens show it. Anyone with the link can sign in as any
   number, including existing users. Set `SMS_PROVIDER` (e.g. `msg91`) once real SMS sending works to turn it off.
 - **Test switches** (sandbox only, i.e. `FP_SANDBOX=true`; leave unset for real users):

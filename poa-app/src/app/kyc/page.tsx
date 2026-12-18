@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { api, errorText, fieldErrors, useMe, type Me } from '@/lib/client'
+import { api, errorText, fieldErrors, onboardingPath, useMe, type Me } from '@/lib/client'
 import { Button, Check, Loading, Note, Screen, TextField } from '@/components/ui'
 
 const PROBLEM_TEXT: Record<string, Record<string, string>> = {
@@ -17,7 +17,7 @@ export default function KycStart() {
   const router = useRouter()
   const { me } = useMe()
   useEffect(() => {
-    if (me?.kyc_status === 'VERIFIED') router.replace(me.can_invest ? '/funds' : '/bank')
+    if (me?.kyc_status === 'VERIFIED') router.replace(onboardingPath(me))
   }, [me, router])
   if (!me || me.kyc_status === 'VERIFIED') return <Loading />
   return <KycStartForm me={me} />

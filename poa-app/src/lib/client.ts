@@ -79,7 +79,7 @@ export function onboardingPath(me: Me): string {
       return me.kyc_status === 'NOT_COMPLIANT' || me.kyc_status === 'FORM_IN_PROGRESS' ? '/kyc/form'
         : me.kyc_status === 'NOT_STARTED' ? '/kyc' : '/kyc/checking'
     case 'KYC_SUBMITTED': return '/kyc/pending'
-    case 'KYC_VERIFIED': return '/bank'
+    case 'KYC_VERIFIED': return me.has_bank_account ? '/onboarding' : '/bank'
     default: return '/funds'
   }
 }
@@ -121,30 +121,26 @@ export const pct = (v: number | null | undefined) =>
 export const inr = (n: number | null | undefined, digits = 0) =>
   n === null || n === undefined ? '—' : `₹${n.toLocaleString('en-IN', { maximumFractionDigits: digits, minimumFractionDigits: digits })}`
 
-/** An order as GET /api/orders/[id] returns it (src/lib/orders.ts → orderView). */
-export type OrderNext = 'not_connected' | 'retry' | 'waiting' | 'forms' | 'review' | 'pay' | 'payment_failed' | 'processing' | 'done' | 'failed' | 'cancelled'
+/** A lumpsum order as GET /api/orders/[id] returns it (src/lib/purchases.ts → purchaseView). `step` decides the screen. */
+export type OrderStep = 'checking' | 'confirm' | 'finishing' | 'link' | 'pay' | 'collect' | 'processing' | 'done' | 'failed' | 'cancelled'
 export type Order = {
-  id: string; kind: string; status: string; next: OrderNext; poa_order_id: string | null; created_at: string; updated_at: string
-  error: { code: string; message: string } | null; not_connected: string[] | null
-  fund: { isin: string; name: string | null; amc_name: string | null }
-  amount: number | null
-  quote: { total: number | null; breakup: { title: string; value: number | null }[] } | null
-  units: number | null; nav: number | null; folio_number: string | null
-  folio_options: { number: string; holder_name: string | null }[]; fulfillment_state: string | null
-  payment: { mode: 'UPI' | 'NETBANKING'; status: string; url: string | null; amount: number | null; error: string | null; attempt: number; utr: string | null; bank: string | null }
-  forms: { id: string; url: string | null; mime_type: string | null; status: string; required: boolean }[]
-  history: { object: string; from: string | null; to: string; action: string | null; note: string | null; at: string }[]
+  id: string; old_id: number | null; step: OrderStep; state: string; isin: string
+  fund: { name: string; fund_house: string | null }
+  amount: number; created_at: string | null; scheduled_on: string | null; traded_on: string | null
+  units: number | null; nav: number | null; invested: number | null; folio_number: string | null
+  failure: { code: string | null; message: string } | null
+  payment: { id: string; status: string; type: string | null; uri: string | null; vpa: string | null; amount: number | null } | null
+  sandbox: boolean; pays_from?: string | null
 }
 
 /** Short status for badges, and its colour. */
-export const ORDER_LABEL: Record<OrderNext, { label: string; tone: '' | 'positive' | 'warning' | 'danger' }> = {
-  not_connected: { label: 'Draft', tone: 'warning' },
-  retry: { label: 'Not sent', tone: 'warning' },
-  waiting: { label: 'In progress', tone: '' },
-  forms: { label: 'Form needed', tone: 'warning' },
-  review: { label: 'Confirm order', tone: 'warning' },
+export const ORDER_LABEL: Record<OrderStep, { label: string; tone: '' | 'positive' | 'warning' | 'danger' }> = {
+  checking: { label: 'Being checked', tone: '' },
+  confirm: { label: 'Confirm & pay', tone: 'warning' },
+  finishing: { label: 'Confirm & pay', tone: 'warning' },
+  link: { label: 'Getting payment link', tone: '' },
   pay: { label: 'Payment due', tone: 'warning' },
-  payment_failed: { label: 'Payment failed', tone: 'danger' },
+  collect: { label: 'Approve in UPI app', tone: 'warning' },
   processing: { label: 'Paid · processing', tone: '' },
   done: { label: 'Units allotted', tone: 'positive' },
   failed: { label: 'Failed', tone: 'danger' },

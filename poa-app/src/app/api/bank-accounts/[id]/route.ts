@@ -7,7 +7,7 @@ import { nextStep, publicUser } from '@/lib/users'
 
 type Ctx = { params: Promise<{ id: string }> }
 
-/** GET — poll verification: GET /poa/pre_verifications/:id. When verified, the user moves to READY. */
+/** GET — poll verification: GET /poa/pre_verifications/:id. When verified, it becomes the default account. */
 export const GET = handle(async (_req: Request, ctx: Ctx) => {
   const user = await requireUser()
   const account = await refreshBankCheck(user, await findOwnAccount(user._id, (await ctx.params).id))

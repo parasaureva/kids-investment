@@ -18,6 +18,17 @@ export const CONSENTS = {
     text: 'I authorise verification of this bank account (including a ₹1 penny-drop transfer) for my mutual fund ' +
       'investments and redemptions.',
   },
+  nominee_opt_out: {
+    version: '2026-12-17',
+    text: 'I do not wish to nominate anyone for my mutual fund investments. I understand that without a nominee, ' +
+      'my legal heirs will have to complete additional formalities to claim the investments.',
+  },
+  // Agreed with an OTP on every order; FinPrim keeps the per-order record (the purchase's `consent`).
+  order_consent: {
+    version: '2026-12-17',
+    text: 'I confirm the mutual fund orders I place with an OTP sent to my registered mobile number, and authorise ' +
+      'Cybrilla and its partners to process them and collect the payment from my registered bank account.',
+  },
 } as const
 
 export type ConsentType = keyof typeof CONSENTS

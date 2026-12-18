@@ -7,6 +7,7 @@ import { Button, Loading, Note, Screen } from '@/components/ui'
 
 type Fund = FundCard & {
   purchasable: boolean
+  not_purchasable_reason: string | null
   rules: {
     min_purchase: number | null; min_additional_purchase: number | null; sip_available: boolean; redemption_allowed: boolean
     min_redemption: number | null; lock_in_days: number | null; cutoff_time: string | null
@@ -145,7 +146,7 @@ export default function FundDetail({ isin }: { isin: string }) {
             <dt>ISIN</dt><dd>{fund.isin}</dd>
           </dl>
           {x?.exit_load && <div className="card small"><span className="dim">Exit load: </span>{x.exit_load}</div>}
-          {!fund.purchasable && <Note kind="warning">This fund isn&apos;t open for purchase right now.</Note>}
+          {!fund.purchasable && <Note kind="warning">{fund.not_purchasable_reason ?? 'This fund isn’t open for purchase right now.'}</Note>}
           {me && !me.can_invest && <Note>Complete KYC to unlock investing.</Note>}
           <Button primary onClick={invest} disabled={!fund.purchasable}>
             {!me ? 'Log in to invest' : me.can_invest ? 'Invest' : 'Complete KYC to invest'}

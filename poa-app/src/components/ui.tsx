@@ -11,14 +11,16 @@ import { useId, type ReactNode } from 'react'
  * otherwise it's a narrow form column that becomes a centred card on tablets / desktops.
  * `nav` shows the app navigation (bottom tab bar on phones, top bar from tablets up).
  */
-export function Screen({ title, back, right, nav, wide, children }: {
-  title?: string; back?: string | true; right?: ReactNode; nav?: boolean; wide?: boolean; children: ReactNode
+export function Screen({ title, back, right, nav, wide, roomy, children }: {
+  title?: string; back?: string | true; right?: ReactNode; nav?: boolean; wide?: boolean
+  /** A form card with room for two columns on laptops (long forms like investor details). */
+  roomy?: boolean; children: ReactNode
 }) {
   const router = useRouter()
   return (
     <>
       {nav && <AppNav />}
-      <main className={`screen ${wide ? 'wide' : 'narrow'}${nav ? ' with-nav' : ''}`}>
+      <main className={`screen ${wide ? 'wide' : 'narrow'}${roomy ? ' roomy' : ''}${nav ? ' with-nav' : ''}`}>
         {(title || back || right) && (
           <div className="topbar">
             {back && (
@@ -44,6 +46,7 @@ export const FLOW: { href: string; label: string }[] = [
   { href: '/kyc/form', label: 'KYC form' },
   { href: '/kyc/pending', label: 'KYC pending' },
   { href: '/bank', label: 'Bank account' },
+  { href: '/onboarding', label: 'Investor details' },
   { href: '/profile', label: 'Profile' },
 ]
 
@@ -121,6 +124,26 @@ export function ChoiceChips({ label, options, value, onChange, error, columns = 
           </button>
         ))}
       </div>
+      {error && <span className="error">{error}</span>}
+    </div>
+  )
+}
+
+/** A dropdown. `placeholder` is the empty first choice (left out when there is none). */
+export function SelectField({ label, options, value, onChange, error, hint, placeholder = 'Choose…', id }: {
+  label: string; options: Option[]; value: string | undefined; onChange: (v: string) => void; error?: string; hint?: string
+  placeholder?: string | null; id?: string
+}) {
+  const autoId = useId()
+  const fieldId = id ?? autoId
+  return (
+    <div className="field">
+      <label htmlFor={fieldId}>{label}</label>
+      <select id={fieldId} className="input" value={value ?? ''} aria-invalid={Boolean(error)} onChange={(e) => onChange(e.target.value)}>
+        {placeholder !== null && <option value="" disabled>{placeholder}</option>}
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      {hint && !error && <span className="dim small">{hint}</span>}
       {error && <span className="error">{error}</span>}
     </div>
   )

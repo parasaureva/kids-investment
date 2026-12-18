@@ -1,14 +1,14 @@
 import { z } from 'zod'
 import { appDb } from '@/lib/db'
 import { body, handle, ok } from '@/lib/http'
-import { isValidPhone, verifyOtp } from '@/lib/otp'
+import { isValidPhone, PHONE_ERROR, verifyOtp } from '@/lib/otp'
 import { startSession } from '@/lib/session'
 import { nextStep, publicUser } from '@/lib/users'
 
 // Step 2: OTP (auto-filled on the phone) → user row is created on first login, session cookie is set.
 const Body = z.object({
   phone: z.string().transform((p) => p.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, ''))
-    .pipe(z.string().refine(isValidPhone)),
+    .pipe(z.string().refine(isValidPhone, PHONE_ERROR)),
   otp: z.string().regex(/^\d{6}$/, 'OTP is 6 digits'),
 })
 
@@ -25,6 +25,6 @@ export const POST = handle(async (req: Request) => {
     },
     { upsert: true, returnDocument: 'after' },
   )
-  await startSession(user!._id, req)
+  await startSession(user!._id)
   return ok({ user: publicUser(user!), next_step: nextStep(user!) })
 })

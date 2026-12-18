@@ -8,7 +8,6 @@ import type { FpResource } from './catalog'
 
 // Saves what FinPrim returns, so the console can show "Saved in our DB" next to FinPrim's own copy.
 // One collection per resource (fp_partners, fp_purchases, …): { fp_id, user_id, resource, state, data, created_at, updated_at, source }.
-// fp_history: one row per console call that changed something.
 // Investor details (profiles, contact details, bank accounts, nominees) are kept in poa_user_data, without the fp_ prefix
 // (investor_profiles, email_addresses, …); orders, payments and the rest in poa_app as fp_<resource>. bank_accounts is shared with the app: see mergeBankAccount.
 
@@ -67,10 +66,11 @@ export function objectsIn(data: unknown): Record<string, unknown>[] {
   return d.id !== undefined || d.old_id !== undefined ? [d] : []
 }
 
-export async function saveObjects(resource: FpResource, objects: Record<string, unknown>[], op: string, userId: ObjectId | null) {
+/** Saves FinPrim objects in the resource's collection. `source` says who created a new row: the console or the investor app. */
+export async function saveObjects(resource: FpResource, objects: Record<string, unknown>[], op: string, userId: ObjectId | null,
+  source: 'console' | 'app' = 'console') {
   if (!resource.collection || !objects.length) return []
   const col = (await dbFor(resource)).collection(resource.collection)
-  const history = (await appDb()).collection('fp_history')
   const now = new Date()
   const saved: string[] = []
   for (const obj of objects) {
@@ -85,12 +85,8 @@ export async function saveObjects(resource: FpResource, objects: Record<string, 
     const state = resource.statusField ? (get(data, resource.statusField) as string | undefined) ?? null : null
     await col.updateOne(match, {
       $set: { fp_id: fpId, data, state, resource: resource.key, updated_at: now, ...extra },
-      $setOnInsert: { created_at: now, source: 'console' },
+      $setOnInsert: { created_at: now, source },
     }, { upsert: true })
-    await history.insertOne({
-      resource: resource.key, fp_id: fpId, op, user_id: userId ?? before?.user_id ?? null,
-      from: before?.state ?? (before ? null : 'new'), to: state ?? (before ? 'updated' : 'created'), at: now,
-    })
     // A new investor profile for a user: link that user's bank accounts that have no profile yet.
     if (resource.collection === 'investor_profiles' && (userId ?? before?.user_id)) {
       await (await userDataDb()).collection('bank_accounts').updateMany(

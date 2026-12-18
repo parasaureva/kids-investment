@@ -24,11 +24,11 @@ export const AREAS: NavArea[] = [
     { title: 'Other reports', items: [{ resource: 'type-summary', label: 'Transaction type summary' }, { resource: 'aum-summary', label: 'Category AUM' },
       { resource: 'transaction-list', label: 'Transaction list' }, { resource: 'purchase-list', label: 'Purchase list' },
       { resource: 'redemption-list', label: 'Redemption list' }] },
+    { title: 'App reports', items: [{ resource: 'kyc-report', label: 'KYC report' }] },
   ] },
   { key: 'setup', label: 'Setup', icon: 'settings', sections: [
     { title: 'Distributor', items: [{ resource: 'partners', label: 'Partners' }] },
     { title: 'Folios', items: [{ resource: 'folio-input-details', label: 'Folio inputs' }, { resource: 'settlement-details', label: 'Settlement details' }] },
-    { title: 'Uploads', items: [{ resource: 'files', label: 'Files' }] },
   ] },
 ]
 

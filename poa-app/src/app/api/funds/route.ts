@@ -3,8 +3,10 @@ import type { Document } from 'mongodb'
 import { mfDataDb } from '@/lib/db'
 import { AMFI_FIELDS, escapeRegex, fundCard, LISTED, purchasableListedIsins } from '@/lib/funds'
 import { handle, ok } from '@/lib/http'
+import { finprimOnlyFund } from '@/lib/purchases'
 
 // Browse funds (no login or KYC needed) — the same list surplo shows, read-only from surplo's databases.
+// Whether each fund can be bought here is decided on its fund page (FinPrim, src/lib/purchases.ts → fundAvailability).
 // GET /api/funds?q=flexi&category=Equity&sub_category=ELSS&amc=HDFC%20Mutual%20Fund&plan=Direct&sort=return_1y&page=1&limit=20
 const SORTS: Record<string, Document> = {
   name: { fund_name: 1 },
@@ -22,9 +24,11 @@ export const GET = handle(async (req: NextRequest) => {
   const base: Document = { ...LISTED, isin_growth: { $in: isins } }
   const filter: Document = { ...base }
   // Search: every word must appear in the fund name, plan name or fund house (any order, any case).
-  // "aditya birla mutual fund", "hdfc flexi", "sbi small cap direct" all work.
+  // "aditya birla mutual fund", "hdfc flexi", "sbi small cap direct" all work. An ISIN finds that fund.
   const words = (p.get('q') ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8)
-  if (words.length) {
+  if (words.length === 1 && /^IN[A-Z0-9]{10}$/i.test(words[0])) {
+    filter.isin_growth = words[0].toUpperCase()
+  } else if (words.length) {
     filter.$and = words.map((w) => {
       const re = { $regex: escapeRegex(w), $options: 'i' }
       return { $or: [{ fund_name: re }, { scheme_plan: re }, { fund_house: re }] }
@@ -45,9 +49,11 @@ export const GET = handle(async (req: NextRequest) => {
       ? Promise.all([amfi.distinct('category', base), amfi.distinct('fund_house', base)])
       : Promise.resolve(null),
   ])
+  // An ISIN surplo's list doesn't have, but FinPrim sells (e.g. an IDCW plan): show FinPrim's basic card.
+  const only = !total && filter.isin_growth ? await finprimOnlyFund(filter.isin_growth as string) : null
   return ok({
-    page, limit, total, has_more: page * limit < total,
-    funds: rows.map(fundCard),
+    page, limit, total: only ? 1 : total, has_more: page * limit < total,
+    funds: only ? [only] : rows.map(fundCard),
     ...(facets ? { facets: { categories: facets[0].filter(Boolean).sort(), fund_houses: facets[1].filter(Boolean).sort() } } : {}),
   })
 })

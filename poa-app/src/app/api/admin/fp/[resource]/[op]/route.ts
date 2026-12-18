@@ -5,6 +5,7 @@ import { consoleGuard, objectsIn, saveObjects, toObjectId, withGateway } from '@
 import { assertWithinLimits } from '@/lib/fp/schemes'
 import { saveReportRun } from '@/lib/fp/reports'
 import { assertKycVerified } from '@/lib/fp/kyc'
+import { runKycReport } from '@/lib/fp/kyc-report'
 
 // POST /api/admin/fp/<resource>/<op> — runs one FinPrim call from the console (src/lib/fp/catalog.ts),
 // saves what comes back, and returns { request, response, status, ms, saved }.
@@ -29,6 +30,18 @@ export const POST = handle(async (req: Request, ctx: Ctx) => {
     input = await req.json().catch(() => ({}))
   }
   const userId = toObjectId(input.user_id)
+
+  // Reports this app builds from its own tables (the KYC report): same answer shape and saving as FinPrim's reports.
+  if (op.kind === 'report' && resource.report?.source === 'app') {
+    const started = Date.now()
+    const filters = (input.body ?? {}) as Parameters<typeof runKycReport>[0]
+    const data = await runKycReport(filters)
+    const reportRun = await saveReportRun(resource, data, userId)
+    return ok({
+      report_run: reportRun, request: { method: 'POST', path: '(built by this app from poa_app)', body: filters },
+      status: 200, ms: Date.now() - started, response: data, saved: [], collection: resource.collection,
+    })
+  }
 
   if ((op.key === 'simulate' || rKey === 'simulate') && !isFpSandbox()) throw new ApiError(403, 'sandbox_only', 'Simulation works only against the FinPrim sandbox')
 
