@@ -1,4 +1,4 @@
-import { ObjectId, type Collection } from 'mongodb'
+import type { Collection } from 'mongodb'
 import { appDb, fundsDb, referencesDb } from './db'
 import { fpRaw, type RateLimit } from './finprim'
 
@@ -12,8 +12,11 @@ import { fpRaw, type RateLimit } from './finprim'
 // 404 or an incomplete 200 → not stored, and removed if it was there before.
 // Anything else (timeout, 5xx) → retried; ISINs that still fail are listed in the result and their old row is kept.
 // /funds lists what is stored. Full run (all ISINs, ~32 min): POST /api/admin/funds/sync (console, run it locally).
-// Nightly (syncNewFunds): only ISINs surplo added to scheme_master in the last 7 days that aren't stored yet —
-// GET /api/cron/funds-sync (Vercel cron, 12am IST) or POST /api/admin/funds/sync?new=1.
+// Scheduled (runFundsCheckPart): the same check for every scheme_master ISIN, once a day, in one go. A Vercel function stops
+// at 300 s and a pass takes ~35 min, so the pass is split into parts of 250 s (~870 ISINs) that run one after the other:
+// each part, when its time is up, calls the next itself, until the last ISIN is done (about 9 parts). New funds FinPrim
+// returns are added, funds FinPrim no longer returns (404) are removed, and changes such as active true → false are stored
+// (inactive funds aren't listed on /funds). GET /api/cron/funds-sync (Vercel cron, 12am IST) or Admin → Cron Jobs → Run now.
 // Routine 200/404/429 calls are not written to poa_api_logs (7,635 per run); other failures are.
 //
 // Speed: 80% of FinPrim's own per-second limit, read from x-ratelimit-limit-second on every response. Our sandbox tenant
@@ -100,9 +103,11 @@ export function syncFunds(): Promise<SyncResult> {
 type Outcome = 'stored' | 'absent' | 'incomplete' | 'failed'
 
 /** Asks FinPrim about one ISIN; stores it (complete 200) or removes it (404 / incomplete). Retries 429s and errors. */
-async function checkIsin(col: Collection, isin: string): Promise<{ outcome: Outcome; changed: 'added' | 'removed' | null }> {
+type Checked = { outcome: Outcome; changed: 'added' | 'removed' | null; activeBefore?: boolean; activeNow?: boolean }
+
+async function checkIsin(col: Collection, isin: string, deadline = Infinity): Promise<Checked> {
   const drop = async () => ((await col.deleteOne({ isin })).deletedCount ? 'removed' as const : null)
-  for (let attempt = 0; attempt < 8; attempt++) {
+  for (let attempt = 0; attempt < 8 && Date.now() < deadline; attempt++) {
     const startedAt = Date.now()
     let r
     try {
@@ -121,8 +126,8 @@ async function checkIsin(col: Collection, isin: string): Promise<{ outcome: Outc
         console.log(`[fund-sync] ${isin}: not stored, ${wrong}`)
         return { outcome: 'incomplete', changed: await drop() }
       }
-      const res = await col.replaceOne({ isin }, toStored(data), { upsert: true })
-      return { outcome: 'stored', changed: res.upsertedCount ? 'added' : null }
+      const before = await col.findOneAndReplace({ isin }, toStored(data), { upsert: true, returnDocument: 'before', projection: { _id: 0, active: 1 } })
+      return { outcome: 'stored', changed: before ? null : 'added', activeBefore: before?.active as boolean | undefined, activeNow: data.active as boolean }
     }
     if (r.status === 404) return { outcome: 'absent', changed: await drop() }
     await sleep(2000 * (attempt + 1))   // 5xx or an unexpected body: ask again
@@ -180,50 +185,162 @@ async function run(): Promise<SyncResult> {
   }
 }
 
-export type NewFundsResult = {
-  window_days: number; new_isins: number; checked: number; added: string[]; not_on_finprim: string[]; incomplete: string[]
-  failed: string[]; carried_over: number; stored: number; took_ms: number
+export type BatchResult = {
+  isins_total: number; started_from: string | null; checked: number
+  /** Newly stored: FinPrim returned these completely and they weren't in fp_funds. */
+  added: string[]
+  /** Were in fp_funds; FinPrim now answers 404 or incompletely, so they were taken out. */
+  removed: string[]
+  became_inactive: string[]; became_active: string[]
+  not_on_finprim: number; incomplete: string[]; failed: string[]
+  /** fp_funds rows whose ISIN is no longer in scheme_master at all, taken out. */
+  left_scheme_master: string[]
+  /** Where this pass through all ISINs stands after the run, and whether the run finished a pass. */
+  pass_done: number; pass_completed: boolean; next_from: string | null
+  stored: number; took_ms: number
+  /** Which pass (chain) and which part of it this run was; whether it started the next part. */
+  chain?: string; part?: number; next_part_started?: boolean; stopped?: string | null
+}
+
+/** How a run started: Vercel's cron, or "Run now" on Admin → Cron Jobs. */
+export type CronTrigger = 'schedule' | 'manual'
+
+/** Writes one run's row to poa_app.poa_api_logs (the Cron Jobs page reads these). A logging failure never fails the run. */
+async function logCronRun(path: string, request: Record<string, unknown>, status: number, ms: number, response: unknown, error: string | null) {
+  try {
+    await (await appDb()).collection('poa_api_logs').insertOne({
+      service: 'cron', user_id: null, method: 'CRON', path, http_status: status, duration_ms: ms, request, response, error, created_at: new Date(),
+    })
+  } catch (e) {
+    console.error('[fund-sync] could not write the run log', e)
+  }
+}
+
+/** Thrown when another run of the check holds the lock; the caller answers 409 and nothing is logged. */
+export class SyncBusy extends Error {}
+
+const STATE_ID = 'funds-sync'
+const LOCK_MS = 330_000   // longer than a function may run (300 s), so a run that died frees the lock by itself
+
+type State = { _id: string; chain?: string | null; next_from?: string | null; pass_done?: number; locked_until?: Date | null; updated_at?: Date }
+const MAX_PARTS = 20   // a pass needs ~9; this only stops a chain that would never end
+
+/**
+ * One part of the daily check. Part 1 starts a new pass (chain) at the first ISIN; each later part goes on from where the
+ * last stopped (poa_app.cron_state, _id "funds-sync": chain, next_from, pass_done). A part checks for `budgetMs`, saves
+ * where it stopped, writes its summary row to poa_app.poa_api_logs (path cron:/api/cron/funds-sync), and if ISINs are left
+ * calls GET {origin}/api/cron/funds-sync?chain=…&part=N+1 to start the next part straight away. A part from an older chain
+ * (Run now started a new pass meanwhile) stops. A lock in the same row keeps two parts from running at once.
+ */
+export async function runFundsCheckPart({ origin, chain, part = 1, trigger = 'schedule' as CronTrigger, budgetMs = 250_000,
+  path = 'cron:/api/cron/funds-sync' }: { origin: string; chain?: string; part?: number; trigger?: CronTrigger; budgetMs?: number; path?: string }): Promise<BatchResult> {
+  const started = Date.now()
+  const state = (await appDb()).collection<State>('cron_state')
+  try {
+    await state.updateOne({ _id: STATE_ID, $or: [{ locked_until: null }, { locked_until: { $lt: new Date() } }] },
+      { $set: { locked_until: new Date(started + LOCK_MS) } }, { upsert: true })
+  } catch (e) {
+    // The row exists and is locked, so the upsert tried a second row with the same _id.
+    if ((e as { code?: number }).code === 11000) throw new SyncBusy('The fund check is already running. It carries on by itself until every fund is checked.')
+    throw e
+  }
+  const fresh = part === 1
+  const chainId = fresh ? `${new Date(started).toISOString()}` : chain!
+  const request = { job: 'funds-sync', trigger, chain: chainId, part }
+  try {
+    const at = await state.findOne({ _id: STATE_ID })
+    if (!fresh && (at?.chain !== chainId || !at?.next_from)) {
+      // Superseded by a newer pass, or this pass already finished: nothing to do, nothing logged.
+      await state.updateOne({ _id: STATE_ID }, { $set: { locked_until: null } })
+      throw new SyncBusy('This pass was replaced by a newer one or is already finished.')
+    }
+    const result: BatchResult = { ...await batch(fresh ? null : at!.next_from!, fresh ? 0 : at?.pass_done ?? 0, budgetMs, started), chain: chainId, part }
+    await state.updateOne({ _id: STATE_ID }, { $set: { chain: chainId, next_from: result.next_from, pass_done: result.pass_done, locked_until: null, updated_at: new Date() } })
+    result.stopped = result.pass_completed ? null : part >= MAX_PARTS ? `stopped after ${MAX_PARTS} parts` : null
+    result.next_part_started = !result.pass_completed && part < MAX_PARTS && await startNextPart(origin, chainId, part + 1, trigger)
+    if (!result.pass_completed && part < MAX_PARTS && !result.next_part_started) result.stopped = 'could not start the next part'
+    await logCronRun(path, request, 200, result.took_ms, result, null)
+    return result
+  } catch (e) {
+    if (e instanceof SyncBusy) throw e
+    // A part that broke (database or Treasury unreachable…) is recorded too, so the Cron Jobs page shows it as failed.
+    await state.updateOne({ _id: STATE_ID }, { $set: { locked_until: null } }).catch(() => {})
+    await logCronRun(path, request, 500, Date.now() - started, null, (e as Error).message)
+    throw e
+  }
+}
+
+/** Where the next part is called: the production domain on Vercel (a deployment's own *.vercel.app URL can sit behind
+ *  Vercel's login), otherwise the address this request came to (localhost when running locally). */
+export function selfOrigin(req: Request): string {
+  if (process.env.VERCEL_ENV === 'production' && process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  return new URL(req.url).origin
 }
 
 /**
- * The nightly check: ISINs surplo first added to scheme_master in the last `days` days (a row's _id is its insert time;
- * surplo's upserts keep it) that aren't in fp_funds yet. Each is checked like the full run; nothing else is touched.
- * The 7-day window catches up after a night the cron didn't run; the few 404 ISINs in it are just asked again.
- * Stops after `budgetMs` (a Vercel function may run 300 s); what's left is still "new" the next night. One summary row
- * goes to poa_app.poa_api_logs (path cron:/api/cron/funds-sync), since Vercel keeps function logs only briefly.
+ * Calls the cron route for the next part and doesn't wait for it to finish (that takes 250 s): the request is sent and,
+ * after 10 s, our side lets go. Vercel keeps a function running when its caller disconnects (request cancellation is
+ * off unless a project turns it on), so the next part runs on in its own 300 s. True if the request went out.
  */
-export async function syncNewFunds({ days = 7, budgetMs = 250_000, path = 'cron:/api/cron/funds-sync' } = {}): Promise<NewFundsResult> {
-  const started = Date.now()
-  const since = ObjectId.createFromTime(Math.floor(started / 1000) - days * 86_400)
-  const sm = (await fundsDb()).collection('scheme_master')
-  const recent = [...new Set(((await sm.distinct('isin', { _id: { $gt: since }, isin: { $nin: [null, ''] } })) as string[])
-    .map((i) => i.trim().toUpperCase()).filter((i) => /^IN[A-Z0-9]{10}$/.test(i)))].sort()
-  const col = (await referencesDb()).collection('fp_funds')
-  const have = new Set((await col.find({ isin: { $in: recent } }, { projection: { _id: 0, isin: 1 } }).toArray()).map((r) => r.isin as string))
-  const todo = recent.filter((i) => !have.has(i))
-
-  const out = { added: [] as string[], not_on_finprim: [] as string[], incomplete: [] as string[], failed: [] as string[] }
-  let checked = 0
-  for (const isin of todo) {
-    if (Date.now() - started > budgetMs) break
-    const { outcome } = await checkIsin(col, isin)
-    checked++
-    if (outcome === 'stored') out.added.push(isin)
-    else if (outcome === 'absent') out.not_on_finprim.push(isin)
-    else out[outcome].push(isin)
-  }
-  const result: NewFundsResult = {
-    window_days: days, new_isins: todo.length, checked, ...out, carried_over: todo.length - checked,
-    stored: await col.countDocuments(), took_ms: Date.now() - started,
-  }
-  console.log('[fund-sync] new funds', JSON.stringify(result))
+async function startNextPart(origin: string, chain: string, part: number, trigger: CronTrigger): Promise<boolean> {
+  const secret = process.env.CRON_SECRET
+  if (!secret) { console.error('[fund-sync] CRON_SECRET is not set: cannot start the next part'); return false }
+  const url = `${origin}/api/cron/funds-sync?chain=${encodeURIComponent(chain)}&part=${part}&trigger=${trigger}`
   try {
-    await (await appDb()).collection('poa_api_logs').insertOne({
-      service: 'cron', user_id: null, method: 'CRON', path, http_status: 200, duration_ms: result.took_ms,
-      request: { window_days: days }, response: result, error: null, created_at: new Date(),
-    })
+    const r = await fetch(url, { headers: { authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(10_000) })
+    // An answer within 10 s means the part was refused at once (401, 409…) rather than started.
+    console.error(`[fund-sync] next part answered ${r.status} straight away`)
+    return false
   } catch (e) {
-    console.error('[fund-sync] could not write the summary log', e)
+    // Timed out: the next part is running. Any other failure (DNS, connection refused) means it never started.
+    return (e as Error).name === 'TimeoutError'
   }
+}
+
+async function batch(nextFrom: string | null, passDone: number, budgetMs: number, started: number): Promise<BatchResult> {
+  const sm = (await fundsDb()).collection('scheme_master')
+  const isins = [...new Set(((await sm.distinct('isin', { isin: { $nin: [null, ''] } })) as string[])
+    .map((i) => i.trim().toUpperCase()).filter((i) => /^IN[A-Z0-9]{10}$/.test(i)))].sort()
+  if (!isins.length) throw new Error('scheme_master returned no ISINs')
+  const col = (await referencesDb()).collection('fp_funds')
+
+  // Funds whose ISIN surplo took out of scheme_master. Skipped if scheme_master suddenly lists far fewer ISINs than
+  // fp_funds holds (a half-loaded scheme_master), so a bad read never empties the fund list.
+  const storedCount = await col.countDocuments()
+  let leftSchemeMaster: string[] = []
+  if (isins.length >= storedCount / 2) {
+    leftSchemeMaster = (await col.distinct('isin', { isin: { $nin: isins } })) as string[]
+    if (leftSchemeMaster.length) await col.deleteMany({ isin: { $in: leftSchemeMaster } })
+  }
+
+  // Start at the first ISIN after where the last part stopped (ISINs are read again each part, in order, so a fund surplo
+  // adds during the pass is reached if it sorts after that point, and otherwise the next day).
+  let i = nextFrom ? isins.findIndex((x) => x >= nextFrom) : 0
+  if (i < 0) i = isins.length
+  if (!nextFrom) passDone = 0
+  const startedFrom = isins[i] ?? null
+  const out = { added: [] as string[], removed: [] as string[], became_inactive: [] as string[], became_active: [] as string[],
+    incomplete: [] as string[], failed: [] as string[] }
+  let checked = 0, notOnFinprim = 0, passCompleted = false
+  while (i < isins.length && Date.now() - started < budgetMs) {
+    const isin = isins[i]
+    // Retries of a slow ISIN stop 30 s after the budget, inside Vercel's 300 s; it counts as failed and comes round again.
+    const r = await checkIsin(col, isin, started + budgetMs + 30_000)
+    checked++; passDone++
+    if (r.changed === 'added') out.added.push(isin)
+    if (r.changed === 'removed') out.removed.push(isin)
+    if (r.outcome === 'absent') notOnFinprim++
+    if (r.outcome === 'incomplete') out.incomplete.push(isin)
+    if (r.outcome === 'failed') out.failed.push(isin)
+    if (r.activeBefore === true && r.activeNow === false) out.became_inactive.push(isin)
+    if (r.activeBefore === false && r.activeNow === true) out.became_active.push(isin)
+    i++
+  }
+  passCompleted = i >= isins.length
+  const result: BatchResult = {
+    isins_total: isins.length, started_from: startedFrom, checked, ...out, not_on_finprim: notOnFinprim, left_scheme_master: leftSchemeMaster,
+    pass_done: passDone, pass_completed: passCompleted, next_from: passCompleted ? null : isins[i], stored: await col.countDocuments(), took_ms: Date.now() - started,
+  }
+  console.log('[fund-sync] batch', JSON.stringify({ ...result, added: result.added.length, removed: result.removed.length }))
   return result
 }

@@ -13,11 +13,11 @@ export type ConsoleUser = {
   id: string; phone: string; name: string | null; pan: string | null; date_of_birth: string | null; email: string | null
   onboarding_stage: string; bank: { account_number: string | null; ifsc_code: string; type: string; bank_name: string | null } | null
 }
-type Ctx = {
+export type Ctx = {
   users: ConsoleUser[]; user: ConsoleUser | null; setUserId: (id: string) => void
   clientIp: string; sandbox: boolean; tenant: string | null
 }
-const ConsoleContext = createContext<Ctx | null>(null)
+export const ConsoleContext = createContext<Ctx | null>(null)
 export const useConsole = () => useContext(ConsoleContext)!
 
 const USER_KEY = 'fp_console_user'

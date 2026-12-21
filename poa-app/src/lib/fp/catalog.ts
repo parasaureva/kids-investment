@@ -57,6 +57,10 @@ const f = (name: string, type = 'string', required: FpField['required'] = 'n', e
  * One FinPrim "Other Reports" report (https://fintechprimitives.com/docs/api/cybrillapoa/#other-reports).
  * `columns` is "name:type …" in the order FinPrim returns them. Rows go to fp_report_<report name>.
  */
+// Order states the purchase and redemption list reports filter on (FinPrim docs: "Supported states are …").
+const ORDER_STATES = ['pending', 'confirmed', 'submitted', 'successful', 'failed', 'cancelled', 'refunded', 'reversed']
+const statesFilter = [f('states', 'string[]', 'n', { enum: ORDER_STATES })]
+
 const report = (key: string, label: string, name: string, path: string, section: string, columns: string, note?: string,
   fields?: FpField[], unique?: string): FpResource => {
   const cols = columns.split(/\s+/).map((c) => { const [n, t] = c.split(':'); return { name: n, type: (t ?? 'string') as ReportColumn['type'] } })
@@ -293,7 +297,7 @@ export const RESOURCES: FpResource[] = [
   { key: 'transactions', label: 'Transactions', group: 'Holdings', columns: ['folio_number', 'isin', 'type', 'amount', 'units', 'traded_on'], ops: [
     { key: 'list', kind: 'list', label: 'List all', method: 'GET', path: '/transactions', section: 'List all transactions', input: 'query' }] },
 
-  // ── Reports: FinPrim's "Other Reports", one page and one collection each ──────────────────────────────
+    // ── Reports: FinPrim's "Other Reports", one page and one collection each ──────────────────────────────
   report('type-summary', 'Transaction type summary', 'transaction_type_wise_amount_summary',
     '/v2/transactions/reports/transaction_type_wise_amount_summary', 'Transaction type wise amount summary report', 'type value:number',
     'Total amount per transaction type, for transactions the RTA has processed (traded_on) in the date range. Purchase includes SIP instalments.'),
@@ -312,12 +316,13 @@ export const RESOURCES: FpResource[] = [
     // Not stored: object (always "mf_purchase"), plan (SIP id), reversed_at (when a successful purchase was undone),
     // failure_reason (always empty here; the reason is the order's failure_code) and order_reference.
     // type: "sip" for SIP instalments (they have a plan), the docs' name for them; otherwise FinPrim's own type. See reports.ts.
-    'Purchase orders and SIP instalments in any state. Lists (ids, states, plans) are typed comma-separated, e.g. states: pending, submitted.',
-    undefined, 'id'), // one saved document per purchase id: runs update it, never copy it
+    'Purchase orders and SIP instalments in any state. Pick states from the list; ids and plans are typed comma-separated.',
+    statesFilter, 'id'), // one saved document per purchase id: runs update it, never copy it
   report('redemption-list', 'Redemption list', 'mf_redemption_list',
     '/v2/mf_redemptions/reports/mf_redemption_list', 'Mf Redemption list report',
     'object id old_id:integer mf_investment_account folio_number state amount:number redeemed_units:number redeemed_amount:number redeemed_price:number failure_reason scheme type plan reversed_at scheduled_on traded_on order_reference',
-    'Redemption orders and SWP instalments in any state. Lists (ids, states, plans) are typed comma-separated.'),
+    'Redemption orders and SWP instalments in any state. Pick states from the list; ids and plans are typed comma-separated.',
+    statesFilter),
   kycReport(),
 
   // Older report calls not in the Reports tab yet (investor reports; the investor list needs a partner).

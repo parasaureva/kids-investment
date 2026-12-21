@@ -104,16 +104,33 @@ earlier row for that ISIN; the only change is that the names are plain columns (
 not stored (and removed if it was). `/funds` lists what is stored. surplo's cron refreshes scheme_master nightly at 00:30 UTC.
 The sync sends 80% of FinPrim's per-second limit, read from its rate-limit headers (our sandbox tenant: 5 a second, 300 a
 minute, 18,000 an hour, so 4 a second), and a full run takes about 32 minutes. Rows that aren't Fund Scheme V2 objects are removed first; failed ISINs are retried at the end.
-Run the full check by hand with `POST /api/admin/funds/sync` (locally: a Vercel function can't run 32 minutes); only failed
+Run the whole check in one go with `POST /api/admin/funds/sync` (locally: a Vercel function can't run 32 minutes); only failed
 calls are logged in `poa_api_logs`.
 
-**Nightly cron (new funds only).** Vercel runs `GET /api/cron/funds-sync` at 12am IST (`30 18 * * *` UTC in `vercel.json`;
-on the Hobby plan it fires somewhere in that hour). It checks only ISINs surplo added to scheme_master in the last 7 days
-(a row's `_id` is when surplo first inserted it) that aren't in `fp_funds` yet, ~30 calls a night, with the same rules: a
-complete 200 is stored, a 404 or incomplete answer is not. It deletes nothing and doesn't re-check stored funds. It stops after
-250 s; whatever is left is still new the next night. Each run writes one summary row to `poa_app.poa_api_logs`: filter
-`{ path: "cron:/api/cron/funds-sync" }` (`added`, `not_on_finprim`, `incomplete`, `failed`, `carried_over`).
-Run it by hand from the console with `POST /api/admin/funds/sync?new=1` (optionally `&days=30`).
+**Daily check (every fund, in one go).** Vercel runs `GET /api/cron/funds-sync` at 12am IST (`30 18 * * *` UTC in
+`vercel.json`; on Hobby it fires somewhere in that hour). A pass over every scheme_master ISIN takes ~35 minutes but a
+Vercel function stops at 300 s, so it runs as parts back to back: each part (`runFundsCheckPart` in `src/lib/fund-sync.ts`)
+checks ISINs in order for 250 s (~870), saves where it stopped in `poa_app.cron_state` (`_id: "funds-sync"`: `chain`,
+`next_from`, `pass_done`), then calls `GET /api/cron/funds-sync?chain=…&part=N` itself (with `CRON_SECRET`, on the
+production domain) and lets go after 10 s; Vercel keeps the called function running. About 9 parts finish the pass. The
+ISIN list is read again by each part, so funds surplo adds meanwhile are included. The rules are the full run's: a complete
+200 is stored or replaces the old row (new funds are added; a fund turning `active: false` is saved, and `/funds` lists
+only active funds), a 404 or incomplete answer removes the fund if it was stored, and funds whose ISIN left scheme_master
+are removed (skipped if scheme_master suddenly lists fewer than half as many ISINs as fp_funds holds). A lock in
+`cron_state` stops two parts running at once (409); Run now starts a new pass and a part of an older pass then stops.
+Each part writes one row to `poa_app.poa_api_logs`: filter `{ path: "cron:/api/cron/funds-sync" }` (`part`, `added`,
+`removed`, `became_inactive`, `became_active`, `not_on_finprim`, `incomplete`, `failed`, `left_scheme_master`, `pass_done`
+of `isins_total`, `stopped` if the chain broke).
+**Admin → Cron Jobs** (`/admin`, behind `CONSOLE_PASSWORD` on the deployed site) shows each job's schedule, last run,
+next run, status and run history (who started it: Vercel's schedule, recognised by its `vercel-cron` user agent, or a manual
+call), with a **Run now** button (`POST /api/admin/cron/funds-sync/run`). A run that breaks is recorded as failed with its error.
+It warns when a scheduled run didn't happen. Jobs are listed in `src/lib/cron-jobs.ts`; keep them in step with `vercel.json`.
+The Admin pages (`src/app/admin/(panel)/`) use the app's usual screen and navbar with Cron Jobs | Reports tabs (`src/components/admin/AdminShell.tsx`, `.adm` styles in globals.css); the FinPrim console at `/admin/finprim` keeps its own frame.
+**Admin → Reports** (`/admin/reports`): **Overview** lists every report endpoint and **Test all** calls each once
+(`POST /api/admin/reports/check`, `src/lib/report-check.ts`; saves no report rows). Each report also has its own page there
+(`?r=purchase-list` …), the same page as the FinPrim console's, which saves its rows in `poa_reports`. Tested 21 Dec 2026: 9
+of 10 answer. Investor list returns 404 "Route Not Found" on the cybrillapoa gateway. The three returns reports need an
+`mf_investment_account` and have no page yet.
 Needs `CRON_SECRET` in Vercel's environment (Vercel sends it as `Authorization: Bearer …`); without it the route refuses every call.
 
 `onboarding_stage`: PHONE_VERIFIED → KYC_STARTED → KYC_SUBMITTED → KYC_VERIFIED → READY (only moves forward).

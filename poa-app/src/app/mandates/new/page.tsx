@@ -7,7 +7,7 @@ async function WithQuery({ searchParams }: { searchParams: PageProps<'/mandates/
   const q = await searchParams
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
   const next = one(q.next)
-  return <NewMandate amount={Number(one(q.amount)) || 0} next={next.startsWith('/') && !next.startsWith('//') ? next : '/sips'} resumeId={Number(one(q.id)) || null} />
+  return <NewMandate amount={Number(one(q.amount)) || 0} next={next.startsWith('/') && !next.startsWith('//') ? next : '/mandates'} resumeId={Number(one(q.id)) || null} />
 }
 
 export default function Page({ searchParams }: PageProps<'/mandates/new'>) {

@@ -38,6 +38,10 @@ function checkValue(f: FpField, v: string, values: Values): string | null {
   }
   if (NUMERIC.test(f.type) && !Number.isFinite(Number(v))) return 'Must be a number'
   if (/^bool/i.test(f.type) && !['true', 'false'].includes(v)) return 'Must be true or false'
+  if (f.enum?.length && f.type.endsWith('[]')) {
+    const bad = v.split(',').map((x) => x.trim()).filter((x) => x && !f.enum!.includes(x))
+    return bad.length ? `Not a choice: ${bad.join(', ')}` : null
+  }
   if (f.enum?.length && !f.enum.includes(v)) return `Must be one of: ${f.enum.slice(0, 6).join(', ')}${f.enum.length > 6 ? '…' : ''}`
   if (/^array$/i.test(f.type) && !/^(mf_purchases|mf_purchase_plans)$/.test(name) && !v.startsWith('[')) {
     return /^[\w.-]+(\s*,\s*[\w.-]+)*$/.test(v) ? null : 'Comma-separated values, e.g. 3 or 3, 4'

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FpField } from '@/lib/fp/sections.generated'
 import { SECTIONS } from '@/lib/fp/sections.generated'
 import { REFS } from '@/lib/fp/catalog'
@@ -140,6 +140,40 @@ export function toBody(fields: FpField[], values: Values): Record<string, unknow
  * One input per documented field. Required and already-filled fields show first; the rest sit behind
  * "Show more fields". Help text from the docs is in the ⓘ tooltip.
  */
+/** Pick several of a list field's choices (e.g. a report's states). The value is the picks, comma-separated. */
+function MultiPick({ id, options, value, onChange }: { id: string; options: string[]; value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const picked = value.split(',').map((x) => x.trim()).filter(Boolean)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', close)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close) }
+  }, [open])
+  const toggle = (o: string) => onChange(options.filter((x) => (x === o ? !picked.includes(o) : picked.includes(x))).join(', '))
+  return (
+    <div className="fpc-multi" ref={box}>
+      <button id={id} type="button" className="input fpc-multi-btn" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className={picked.length ? '' : 'dim'}>{picked.length ? picked.join(', ') : 'All'}</span>
+        <span className="fpc-multi-caret" aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div className="fpc-multi-menu" role="listbox" aria-multiselectable="true">
+          {options.map((o) => (
+            <label key={o} className="fpc-multi-opt">
+              <input type="checkbox" checked={picked.includes(o)} onChange={() => toggle(o)} />{o}
+            </label>
+          ))}
+          {picked.length > 0 && <button type="button" className="fpc-multi-clear" onClick={() => onChange('')}>Clear</button>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function FieldForm({ fields, values, onChange, refs, expandAll, errors = {}, placeholders = {}, hints = {}, sliders = {}, onSlide }: {
   fields: FpField[]; values: Values; onChange: (name: string, v: string | File | undefined) => void; refs: RefOptions; expandAll?: boolean
   errors?: FieldErrors
@@ -197,6 +231,8 @@ export function FieldForm({ fields, values, onChange, refs, expandAll, errors = 
                   <option value="">Select</option>
                   {countries().map((c) => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}
                 </select>
+              ) : fl.enum?.length && fl.type.endsWith('[]') ? (
+                <MultiPick id={id} options={fl.enum} value={str} onChange={(v) => onChange(fl.name, v)} />
               ) : fl.enum?.length ? (
                 <select id={id} className="input" value={str} onChange={(e) => onChange(fl.name, e.target.value)}>
                   <option value="">Select</option>
@@ -369,7 +405,7 @@ export function FieldForm({ fields, values, onChange, refs, expandAll, errors = 
           )
         })}
       </div>
-      {(hidden > 0 || showAll) && primary.length > 0 && primary.length < fields.length && (
+      {!expandAll && (hidden > 0 || showAll) && primary.length > 0 && primary.length < fields.length && (
         <button type="button" className="fpc-more" onClick={() => setShowAll((v) => !v)}>
           {showAll ? 'Show fewer fields' : `Show ${hidden} more optional field${hidden === 1 ? '' : 's'}`}
         </button>

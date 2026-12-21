@@ -72,8 +72,9 @@ export function AppNav() {
     { href: '/funds', label: 'Funds' },
     { href: '/orders', label: 'Orders' },
     { href: '/sips', label: 'SIPs' },
+    { href: '/mandates', label: 'Mandates' },
     { href: '/profile', label: 'Profile' },
-    { href: '/dev/db', label: 'DB (dev)' },
+    { href: '/admin', label: 'Admin' },
   ]
   return (
     <nav className="app-nav" aria-label="Main">

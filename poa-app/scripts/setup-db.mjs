@@ -175,6 +175,20 @@ const collections = {
     indexes: [[{ created_at: -1 }], [{ user_id: 1, created_at: -1 }], [{ path: 1, created_at: -1 }]],
   },
 
+  // 8b. Where the daily fund check stands. _id = job id ("funds-sync"): chain = the pass now running, next_from = the ISIN
+  // the next part starts at, pass_done = ISINs checked so far in this pass, locked_until = set while a part runs (src/lib/fund-sync.ts).
+  cron_state: {
+    validator: schema(['_id'], {
+      _id: str,
+      chain: strOrNull,
+      next_from: strOrNull,
+      pass_done: { bsonType: ['int', 'long', 'null'] },
+      locked_until: dateOrNull,
+      updated_at: dateOrNull,
+    }),
+    indexes: [],
+  },
+
   // ── Orders over ONDC (POA = seller/BPP, this app = buyer/BAP). Sources: https://poa.cybrilla.com/docs/schema ──
 
   // 9. One ONDC order: a single scheme or a cart. SIP instalments arrive as child orders (parent_order_id).

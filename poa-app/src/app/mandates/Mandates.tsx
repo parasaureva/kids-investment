@@ -21,9 +21,9 @@ export default function Mandates() {
     try { await api(`/api/mandates/${id}/cancel`, { json: {} }); await load() } catch (e) { setError(errorText(e)) } finally { setBusy(null) }
   }
 
-  if (!list) return error ? <Screen nav back="/sips" title="UPI Autopay"><Note kind="error">{error}</Note></Screen> : <Loading />
+  if (!list) return error ? <Screen nav title="UPI Autopay"><Note kind="error">{error}</Note></Screen> : <Loading />
   return (
-    <Screen nav wide back="/sips" title="UPI Autopay">
+    <Screen nav wide title="UPI Autopay">
       <p className="dim">Your SIPs are paid by UPI Autopay mandates: you approve one once in your UPI app, then each instalment is debited automatically, up to its limit.</p>
       {error && <Note kind="error">{error}</Note>}
       {list.length === 0 && <Note>No UPI Autopay set up yet.</Note>}

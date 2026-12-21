@@ -18,7 +18,9 @@ export const GET = handle(async (req: NextRequest) => {
   const page = Math.max(1, Number(p.get('page')) || 1)
   const limit = Math.min(100, Math.max(1, Number(p.get('limit')) || 20))
 
-  const filter: Document = {}
+  // Only funds FinPrim marks active: an inactive one (closed, merged…) stays stored but isn't listed. Its own page
+  // (/funds/:isin) still opens for people who hold it; buying is refused there (fundAvailability).
+  const filter: Document = { active: true }
   // Search: an ISIN finds that fund; otherwise every word must appear in the fund name or fund house (any order, any case).
   const words = (p.get('q') ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8)
   if (words.length === 1 && /^IN[A-Z0-9]{10}$/i.test(words[0])) {
@@ -39,7 +41,7 @@ export const GET = handle(async (req: NextRequest) => {
   const [total, rows, houses] = await Promise.all([
     col.countDocuments(filter),
     col.find(filter, { projection: { _id: 0 } }).sort({ ...sort, isin: 1 }).skip((page - 1) * limit).limit(limit).toArray(),
-    page === 1 ? col.distinct('mf_fund_name') : Promise.resolve(null),
+    page === 1 ? col.distinct('mf_fund_name', { active: true }) : Promise.resolve(null),
   ])
   return ok({
     page, limit, total, has_more: page * limit < total,
