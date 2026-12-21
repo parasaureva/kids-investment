@@ -80,8 +80,12 @@ export function AppNav() {
     <nav className="app-nav" aria-label="Main">
       <div className="inner">
         <Link href="/funds" className="brand">MF Invest</Link>
-        {items.map((i) => (
-          <Link key={i.href} href={i.href} className={path.startsWith(i.href) ? 'on' : ''}>{i.label}</Link>
+        {items.map((i) => (i.href === '/admin'
+          // A plain link, not <Link>: Next preloads every <Link> on screen, and on the deployed site /admin answers that
+          // preload with a password request (src/proxy.ts), so the browser's sign-in box popped up on every page. Now the
+          // box appears only when Admin is clicked.
+          ? <a key={i.href} href={i.href} className={path.startsWith(i.href) ? 'on' : ''}>{i.label}</a>
+          : <Link key={i.href} href={i.href} className={path.startsWith(i.href) ? 'on' : ''}>{i.label}</Link>
         ))}
       </div>
     </nav>
