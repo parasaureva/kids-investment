@@ -71,6 +71,7 @@ export function AppNav() {
   const items = [
     { href: '/funds', label: 'Funds' },
     { href: '/orders', label: 'Orders' },
+    { href: '/sips', label: 'SIPs' },
     { href: '/profile', label: 'Profile' },
     { href: '/dev/db', label: 'DB (dev)' },
   ]

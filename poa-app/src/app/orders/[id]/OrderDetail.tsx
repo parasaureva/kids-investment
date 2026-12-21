@@ -17,7 +17,7 @@ import { Button, Loading, Note, Screen, SelectField, Spinner, TextField } from '
 //   processing paid; the fund house allots units                           → polls
 //   done / failed / cancelled
 type UpiApp = { description: string; lumpsum_uri_prefix: string }
-const POLL: Partial<Record<Order['step'], number>> = { checking: 3000, link: 3000, pay: 4000, collect: 4000, processing: 30000 }
+const POLL: Partial<Record<Order['step'], number>> = { checking: 3000, link: 3000, pay: 4000, collect: 4000, debit: 10000, processing: 30000 }
 
 // Same words as poa_app.consents type order_consent (src/lib/consents.ts); recorded when the OTP is checked.
 const CONSENT_TEXT = 'I confirm the mutual fund orders I place with an OTP sent to my registered mobile number, and authorise ' +
@@ -57,7 +57,7 @@ export default function OrderDetail({ id }: { id: string }) {
       <dl className="card kv cols">
         <dt>Order no.</dt><dd>{order.old_id ?? '—'}</dd>
         <dt>Placed</dt><dd>{fmtDateTime(order.created_at)}</dd>
-        <dt>Type</dt><dd>One-time (lumpsum)</dd>
+        <dt>Type</dt><dd>{order.plan ? <Link className="link" href={`/sips/${order.plan}`}>SIP instalment</Link> : 'One-time (lumpsum)'}</dd>
         <dt>Processing date</dt><dd>{order.scheduled_on ?? '—'}</dd>
         {order.payment && <><dt>Payment</dt><dd>UPI{order.payment.type === 'collect' ? ` · ${order.payment.vpa}` : ''} · {order.payment.status.toLowerCase()}</dd></>}
         {order.pays_from && <><dt>Pays from</dt><dd>{order.pays_from}</dd></>}
@@ -83,6 +83,8 @@ function StepPanel({ order, onChange }: { order: Order; onChange: (o: Order) => 
         <Simulate order={order} onChange={onChange} />
       </div>
     )
+    case 'due': return <Note>This SIP instalment is waiting to be debited from your UPI Autopay. <Link className="link" href={`/sips/${order.plan}`}>Open the SIP</Link></Note>
+    case 'debit': return <Waiting text="Debiting this SIP instalment from your UPI Autopay…" />
     case 'processing': return (
       <Note kind="success">
         Payment received. The fund house will allot your units at the NAV of {order.scheduled_on ?? 'the processing date'}; this page updates when they do.

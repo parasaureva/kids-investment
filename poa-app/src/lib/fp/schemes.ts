@@ -24,33 +24,24 @@ export async function getSchemePlan(isin: string): Promise<SchemePlan | null> {
 /** Whether the app can sell this plan: active on the gateway, a Regular plan (our ARN can't sell Direct), open to lumpsum. */
 export const canSell = (plan: SchemePlan) => plan.active && (!plan.type || plan.type === 'regular') && plan.thresholds?.some((t) => t.type === 'lumpsum')
 
-const LIST_TTL = 60 * 60_000
-let listCache: { at: number; isins: Set<string> } | null = null
-let listing: Promise<Set<string>> | null = null
-
 /**
- * Every ISIN the app can sell, from FinPrim's list of the gateway's plans
- * (GET /v2/mf_scheme_plans/cybrillapoa?expand=mf_scheme,mf_fund&size=100&page=N, pages from 0; not in the docs, but the
- * sandbox answers it, 485 plans in 5 pages). Kept for an hour; each plan also fills the per-ISIN cache above.
+ * Every plan on the cybrillapoa gateway, from FinPrim's list
+ * (GET /v2/mf_scheme_plans/cybrillapoa?expand=mf_scheme,mf_fund&size=100&page=N, pages from 0; not in the docs, but FinPrim
+ * answers it: 485 plans in 5 pages in the sandbox). Each plan also fills the per-ISIN cache above. Used by the fund sync.
  */
-export async function sellableIsins(): Promise<Set<string>> {
-  if (listCache && Date.now() - listCache.at < LIST_TTL) return listCache.isins
-  listing ??= (async () => {
-    const isins = new Set<string>()
-    for (let page = 0; page < 200; page++) {
-      const r = await fpRaw('GET', '/v2/mf_scheme_plans/cybrillapoa', { query: { expand: 'mf_scheme,mf_fund', size: '100', page: String(page) } })
-      if (r.status !== 200) throw new ApiError(502, 'finprim_unavailable', `Could not load the funds FinPrim sells (HTTP ${r.status})`)
-      const d = r.data as { data: SchemePlan[]; last: boolean }
-      for (const plan of d.data) {
-        cache.set(plan.isin, { at: Date.now(), plan })
-        if (canSell(plan)) isins.add(plan.isin)
-      }
-      if (d.last || !d.data.length) break
+export async function listSchemePlans(): Promise<SchemePlan[]> {
+  const plans: SchemePlan[] = []
+  for (let page = 0; page < 500; page++) {
+    const r = await fpRaw('GET', '/v2/mf_scheme_plans/cybrillapoa', { query: { expand: 'mf_scheme,mf_fund', size: '100', page: String(page) } })
+    if (r.status !== 200) throw new ApiError(502, 'finprim_unavailable', `Could not load the funds FinPrim sells (HTTP ${r.status})`)
+    const d = r.data as { data: SchemePlan[]; last: boolean }
+    for (const plan of d.data) {
+      cache.set(plan.isin, { at: Date.now(), plan })
+      plans.push(plan)
     }
-    listCache = { at: Date.now(), isins }
-    return isins
-  })().finally(() => { listing = null })
-  return listing
+    if (d.last || !d.data.length) break
+  }
+  return plans
 }
 
 /**

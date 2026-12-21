@@ -2,22 +2,21 @@
 
 import Link from 'next/link'
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, errorText, inr, pct, useMe, type FundCard } from '@/lib/client'
+import { api, errorText, inr, useMe, type FundCard } from '@/lib/client'
 import { ChoiceChips, Note, Screen, Spinner } from '@/components/ui'
 
-type ListResponse = { funds: FundCard[]; total: number; facets?: { categories: string[]; fund_houses: string[] } }
+type ListResponse = { funds: FundCard[]; total: number; facets?: { fund_houses: string[] } }
 
-const tone = (v: number | null | undefined) => (v === null || v === undefined ? '' : v >= 0 ? 'up' : 'down')
 const PAGE_SIZES = [20, 50, 100]
 
-// Step 3: browse funds (no KYC needed). GET /api/funds — surplo's fund list, read-only.
+// Step 3: browse funds (no KYC needed). GET /api/funds — every Treasury scheme_master fund FinPrim's Fund Scheme V2 has
+// (poa_references.fp_funds). All details shown come from FinPrim.
 export default function Funds() {
   const { me } = useMe({ required: false })
   const [q, setQ] = useState('')
-  const [category, setCategory] = useState('')
   const [amc, setAmc] = useState('')
-  const [plan, setPlan] = useState('')
-  const [sort, setSort] = useState('return_1y')
+  const [option, setOption] = useState('')
+  const [sort, setSort] = useState('name')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [pageInput, setPageInput] = useState('1')
@@ -32,9 +31,8 @@ export default function Funds() {
     let cancelled = false
     const params = new URLSearchParams({ limit: String(pageSize), sort, page: String(page) })
     if (q) params.set('q', q)
-    if (category) params.set('category', category)
     if (amc) params.set('amc', amc)
-    if (plan) params.set('plan', plan)
+    if (option) params.set('option', option)
     const t = setTimeout(() => {
       setLoading(true)
       setFunds(null)
@@ -49,7 +47,7 @@ export default function Funds() {
         .finally(() => { if (!cancelled) setLoading(false) })
     }, 250)
     return () => { cancelled = true; clearTimeout(t) }
-  }, [q, category, amc, plan, sort, page, pageSize])
+  }, [q, amc, option, sort, page, pageSize])
 
   // Keep the "go to page" box in step with the current page (adjusted during render, not in an effect).
   const [shownPage, setShownPage] = useState(page)
@@ -74,7 +72,7 @@ export default function Funds() {
       <div className="filters">
         <div className="field">
           <label htmlFor="fund-search">Search</label>
-          <input id="fund-search" className="input" placeholder="Fund name" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} />
+          <input id="fund-search" className="input" placeholder="Fund name or ISIN" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} />
         </div>
         <div className="field">
           <label htmlFor="fund-amc">Fund house</label>
@@ -87,17 +85,12 @@ export default function Funds() {
           <label htmlFor="fund-sort">Sort by</label>
           <select id="fund-sort" className="input" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1) }}>
             <option value="name">Fund name (A–Z)</option>
-            <option value="return_1y">1Y return</option>
-            <option value="cagr_3y">3Y return (CAGR)</option>
-            <option value="cagr_5y">5Y return (CAGR)</option>
+            <option value="fund_house">Fund house</option>
           </select>
         </div>
       </div>
-      <ChoiceChips label="Category" wrap value={category}
-        onChange={(v) => { setCategory(v === category ? '' : v); setPage(1) }}
-        options={(facets?.categories ?? []).map((c) => ({ value: c, label: c }))} />
-      <ChoiceChips label="Plan" wrap value={plan} onChange={(v) => { setPlan(v === plan ? '' : v); setPage(1) }}
-        options={[{ value: 'Regular', label: 'Regular' }, { value: 'Direct', label: 'Direct' }]} />
+      <ChoiceChips label="Option" wrap value={option} onChange={(v) => { setOption(v === option ? '' : v); setPage(1) }}
+        options={[{ value: 'growth', label: 'Growth' }, { value: 'idcw', label: 'IDCW' }]} />
 
       {error && <Note kind="error">{error}</Note>}
       {loading && <div className="center"><Spinner /></div>}
@@ -106,11 +99,11 @@ export default function Funds() {
         {funds?.map((f) => (
           <Link key={f.isin} href={`/funds/${f.isin}`} className="card link stack" style={{ gap: 8 }}>
             <strong>{f.name}</strong>
-            <span className="dim small">{f.fund_house} · {f.sub_category ?? f.category}</span>
+            <span className="dim small">{f.fund_house} · {f.plan} · {f.option}{!f.active ? ' · Not active' : ''}</span>
             <div className="returns" style={{ marginTop: 'auto' }}>
-              <div><span className="dim small">1Y</span><span className={tone(f.returns['1y'])}>{pct(f.returns['1y'])}</span></div>
-              <div><span className="dim small">3Y CAGR</span><span className={tone(f.returns['3y_cagr'])}>{pct(f.returns['3y_cagr'])}</span></div>
-              <div><span className="dim small">NAV</span><span>{f.nav ? inr(f.nav.value, 2) : '—'}</span></div>
+              <div><span className="dim small">Min. investment</span><span>{f.lumpsum ? inr(f.min_investment) : 'Not allowed'}</span></div>
+              <div><span className="dim small">Min. additional</span><span>{f.lumpsum ? inr(f.min_additional) : '—'}</span></div>
+              <div><span className="dim small">SIP</span><span>{f.sip ? 'Yes' : 'No'}</span></div>
             </div>
           </Link>
         ))}

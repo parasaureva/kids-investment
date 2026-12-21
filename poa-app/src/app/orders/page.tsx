@@ -36,7 +36,7 @@ export default function Orders() {
                 <span>{inr(o.amount)}{o.units ? <span className="dim small"> · {o.units} units</span> : null}</span>
                 <span className={`badge ${tag.tone}`}>{tag.label}</span>
               </div>
-              <span className="dim small">{fmtDateTime(o.created_at)} · One-time · Order {o.old_id ?? '—'}</span>
+              <span className="dim small">{fmtDateTime(o.created_at)} · {o.plan ? 'SIP instalment' : 'One-time'} · Order {o.old_id ?? '—'}</span>
             </Link>
           )
         })}

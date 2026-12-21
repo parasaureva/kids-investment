@@ -1,10 +1,10 @@
 import type { Document, WithId } from 'mongodb'
-import { appDb, mfDataDb, userDataDb } from './db'
+import { appDb, referencesDb, userDataDb } from './db'
+import { fundCardFromRow } from './funds'
 import { fp, isFpSandbox } from './finprim'
 import { ApiError } from './http'
 import { amountProblem, type AmountLimits } from './amount'
 import { recordConsent } from './consents'
-import { cleanText, purchaseRules } from './funds'
 import { sendOtp, verifyOtp } from './otp'
 import { resourceByKey } from './fp/catalog'
 import { objectsIn, saveObjects } from './fp/store'
@@ -26,7 +26,7 @@ import { kycOfAccount } from './fp/kyc'
 //   every call → poa_app.poa_api_logs (service "finprim")
 //   consent OTP → poa_app.otp_requests (purpose order_consent)   consent text → poa_app.consents (type order_consent)
 
-type Row = WithId<Document>
+export type Row = WithId<Document>
 type Obj = Record<string, unknown>
 
 const PURCHASES = resourceByKey('purchases')!
@@ -38,7 +38,7 @@ const FINAL = ['successful', 'failed', 'cancelled', 'reversed']
 const REFRESH_MS = 4000
 
 /** Why an order failed, in plain words (FinPrim failure codes seen in the sandbox and the docs). */
-const FAILURE: Record<string, string> = {
+export const FAILURE: Record<string, string> = {
   fp_payment_url_unused: 'The payment link expired before it was used.',
   fp_payment_expired: 'The payment wasn’t made in time.',
   payment_auth: 'The payment wasn’t authorised.',
@@ -66,33 +66,8 @@ export async function fundAvailability(isin: string): Promise<Availability & { p
   return { available: true, reason: null, plan }
 }
 
-/**
- * A fund FinPrim sells that surplo's list doesn't have (surplo lists Growth plans only, e.g. the IDCW test ISIN
- * INF109K01423): name, fund house and option from Fund Scheme V2; no NAV, returns or details. Null if FinPrim doesn't know it.
- */
-export async function finprimOnlyFund(isin: string) {
-  const plan = await getSchemePlan(isin).catch(() => null)
-  if (!plan) return null
-  const title = (s?: string) => (s ?? '').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\bIcici\b/g, 'ICICI')
-  const option = plan.option ? ` - ${plan.option.replace(/_/g, ' ').toUpperCase()}` : ''
-  const [surplo, sale] = await Promise.all([purchaseRules(isin), fundAvailability(isin)])
-  // Amount limits from FinPrim (what orders are checked against); the rest (cut-off, lock-in…) from surplo if it has the ISIN.
-  const t = thresholdsFor(plan, 'lumpsum')[0]
-  const rules = surplo ? {
-    ...surplo, min_purchase: t?.amount_min ?? null, min_additional_purchase: t?.additional_amount_min ?? null,
-    sip_available: thresholdsFor(plan, 'sip').length > 0,
-  } : null
-  return {
-    isin, name: `${title(plan.mf_scheme?.name)}${option}`, fund_name: title(plan.mf_scheme?.name), fund_house: title(plan.mf_fund?.name),
-    category: null, sub_category: null, plan: plan.type === 'direct' ? 'Direct' : 'Regular', nav: null,
-    returns: { '1m': null, '6m': null, '1y': null, '3y_cagr': null, '5y_cagr': null, since_inception_cagr: null },
-    purchasable: sale.available, not_purchasable_reason: sale.reason, rules, extras: null,
-    risk_stats: { max_drawdown: null, sharpe_3y: null, volatility_3y: null },
-  }
-}
-
 /** The folio the user already holds this fund in (a successful earlier purchase), for "additional purchase" limits. */
-async function heldFolio(user: Row, isin: string): Promise<string | null> {
+export async function heldFolio(user: Row, isin: string): Promise<string | null> {
   const p = await (await appDb()).collection('fp_purchases').findOne(
     { user_id: user._id, 'data.scheme': isin, state: 'successful', 'data.folio_number': { $nin: [null, ''] } }, { sort: { updated_at: -1 } })
   return (p?.data?.folio_number as string) ?? null
@@ -121,7 +96,7 @@ export async function purchaseLimits(user: Row, isin: string) {
 
 /** The investment account, the bank that pays (the folio's payout bank, so the payment passes the bank-account check)
  * and the mobile / email consent must use (the folio defaults: the investor's own). */
-async function setupOf(user: Row) {
+export async function setupOf(user: Row) {
   const ud = await userDataDb()
   const account = await ud.collection('investment_accounts').findOne({ user_id: user._id }, { sort: { created_at: -1 } })
   if (user.onboarding_stage !== 'READY' || !account?.fp_id) {
@@ -145,7 +120,7 @@ async function setupOf(user: Row) {
   }
 }
 
-const ipFor = (ip: string | null) => (!ip || ['::1', '::ffff:127.0.0.1'].includes(ip) ? '127.0.0.1' : ip.replace(/^::ffff:/, ''))
+export const ipFor = (ip: string | null) => (!ip || ['::1', '::ffff:127.0.0.1'].includes(ip) ? '127.0.0.1' : ip.replace(/^::ffff:/, ''))
 
 // ── Orders ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -179,7 +154,7 @@ async function own(user: Row, id: string): Promise<Row> {
   return p
 }
 
-async function paymentFor(purchase: Row): Promise<Row | null> {
+export async function paymentFor(purchase: Row): Promise<Row | null> {
   const oldId = purchase.data?.old_id
   if (typeof oldId !== 'number') return null
   return (await appDb()).collection('fp_payments').findOne({ user_id: purchase.user_id, 'data.amc_order_ids': oldId }, { sort: { created_at: -1 } })
@@ -266,7 +241,7 @@ export async function cancelPurchase(user: Row, id: string) {
 // ── What the screens show ───────────────────────────────────────────────────────────────────────────────────
 
 /** Where the order is, for the screen: what to show and what the investor can do next. */
-export type OrderStep = 'checking' | 'confirm' | 'finishing' | 'link' | 'pay' | 'collect' | 'processing' | 'done' | 'failed' | 'cancelled'
+export type OrderStep = 'checking' | 'confirm' | 'finishing' | 'link' | 'pay' | 'collect' | 'due' | 'debit' | 'processing' | 'done' | 'failed' | 'cancelled'
 
 function stepOf(purchase: Row, payment: Row | null): OrderStep {
   const p = purchase.state as string
@@ -275,21 +250,21 @@ function stepOf(purchase: Row, payment: Row | null): OrderStep {
   if (p === 'cancelled') return 'cancelled'
   if (p === 'failed' || p === 'reversed') return 'failed'
   if (p === 'under_review') return 'checking'
-  if (p === 'pending') return payment ? 'finishing' : 'confirm'
+  if (p === 'pending' && !purchase.data?.plan) return payment ? 'finishing' : 'confirm'
   // confirmed / submitted
   if (pay?.status === 'SUCCESS') return 'processing'
   if (pay?.status === 'FAILED') return 'failed'
+  // A SIP instalment (src/lib/sips.ts): paid by a debit from the SIP's mandate, not by a UPI link.
+  if (purchase.data?.plan) return payment ? 'debit' : 'due'
   const upi = (pay?.upi ?? {}) as Obj
   if (upi.type === 'collect') return 'collect'
   return upi.uri ? 'pay' : 'link'
 }
 
-async function fundNames(isins: string[]) {
-  const rows = await (await mfDataDb()).collection('amfi_data')
-    .find({ isin_growth: { $in: isins } }, { projection: { _id: 0, isin_growth: 1, scheme_plan: 1, fund_name: 1, fund_house: 1 } }).toArray()
-  return new Map(rows.map((r) => [r.isin_growth as string, {
-    name: cleanText((r.scheme_plan as string) || (r.fund_name as string)), fund_house: cleanText((r.fund_house as string) ?? null),
-  }]))
+/** Fund names for order screens, from the fund list (poa_references.fp_funds, see src/lib/fund-sync.ts). */
+export async function fundNames(isins: string[]) {
+  const rows = await (await referencesDb()).collection('fp_funds').find({ isin: { $in: isins } }, { projection: { _id: 0 } }).toArray()
+  return new Map(rows.map((r) => { const c = fundCardFromRow(r); return [c.isin, { name: c.name, fund_house: c.fund_house }] }))
 }
 
 function view(purchase: Row, payment: Row | null, fund: { name: string; fund_house: string | null } | undefined) {
@@ -301,7 +276,7 @@ function view(purchase: Row, payment: Row | null, fund: { name: string; fund_hou
   return {
     id: purchase.fp_id as string, old_id: (d.old_id as number) ?? null, step, state: purchase.state as string,
     isin: d.scheme as string, fund: fund ?? { name: d.scheme as string, fund_house: null },
-    amount: d.amount as number, created_at: (d.created_at as string) ?? null,
+    amount: d.amount as number, created_at: (d.created_at as string) ?? null, plan: (d.plan as string) ?? null,
     scheduled_on: (d.scheduled_on as string) ?? null, traded_on: (d.traded_on as string) ?? null,
     units: (d.allotted_units as number) ?? null, nav: (d.purchased_price as number) ?? null,
     invested: (d.purchased_amount as number) ?? null, folio_number: (d.folio_number as string) ?? null,

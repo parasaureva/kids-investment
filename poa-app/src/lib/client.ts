@@ -110,9 +110,8 @@ export function useBrowserValue(read: () => string | null): string | null {
 
 /** A fund as listed on /funds (from surplo's amfi_data). */
 export type FundCard = {
-  isin: string; name: string; fund_house: string | null; category: string | null; sub_category: string | null; plan: string
-  nav: { value: number; date: string | null } | null
-  returns: { '1m': number | null; '6m': number | null; '1y': number | null; '3y_cagr': number | null; '5y_cagr': number | null }
+  isin: string; name: string; fund_house: string | null; plan: string; option: 'Growth' | 'IDCW'; active: boolean
+  lumpsum: boolean; min_investment: number | null; min_additional: number | null; max_investment: number | null; sip: boolean
 }
 
 export const pct = (v: number | null | undefined) =>
@@ -122,11 +121,11 @@ export const inr = (n: number | null | undefined, digits = 0) =>
   n === null || n === undefined ? '—' : `₹${n.toLocaleString('en-IN', { maximumFractionDigits: digits, minimumFractionDigits: digits })}`
 
 /** A lumpsum order as GET /api/orders/[id] returns it (src/lib/purchases.ts → purchaseView). `step` decides the screen. */
-export type OrderStep = 'checking' | 'confirm' | 'finishing' | 'link' | 'pay' | 'collect' | 'processing' | 'done' | 'failed' | 'cancelled'
+export type OrderStep = 'checking' | 'confirm' | 'finishing' | 'link' | 'pay' | 'collect' | 'due' | 'debit' | 'processing' | 'done' | 'failed' | 'cancelled'
 export type Order = {
   id: string; old_id: number | null; step: OrderStep; state: string; isin: string
   fund: { name: string; fund_house: string | null }
-  amount: number; created_at: string | null; scheduled_on: string | null; traded_on: string | null
+  amount: number; created_at: string | null; scheduled_on: string | null; traded_on: string | null; plan: string | null
   units: number | null; nav: number | null; invested: number | null; folio_number: string | null
   failure: { code: string | null; message: string } | null
   payment: { id: string; status: string; type: string | null; uri: string | null; vpa: string | null; amount: number | null } | null
@@ -141,11 +140,51 @@ export const ORDER_LABEL: Record<OrderStep, { label: string; tone: '' | 'positiv
   link: { label: 'Getting payment link', tone: '' },
   pay: { label: 'Payment due', tone: 'warning' },
   collect: { label: 'Approve in UPI app', tone: 'warning' },
+  due: { label: 'Awaiting mandate debit', tone: 'warning' },
+  debit: { label: 'Debiting mandate', tone: '' },
   processing: { label: 'Paid · processing', tone: '' },
   done: { label: 'Units allotted', tone: 'positive' },
   failed: { label: 'Failed', tone: 'danger' },
   cancelled: { label: 'Cancelled', tone: '' },
 }
+
+/** A UPI Autopay mandate as /api/mandates returns it (src/lib/sips.ts → mandateView). */
+export type Mandate = {
+  id: number; status: string; type: string; limit: number; umrn: string | null; bank: string | null
+  valid_from: string | null; valid_to: string | null; created_at: string | null; approved_at: string | null
+  rejected_reason: string | null; sandbox: boolean
+}
+
+/** One SIP instalment: a purchase FinPrim makes for the plan, paid by a debit from the mandate. */
+export type SipInstalment = {
+  id: string; old_id: number | null; step: OrderStep; state: string; amount: number; scheduled_on: string | null
+  traded_on: string | null; units: number | null; nav: number | null
+  failure: { code: string | null; message: string } | null
+  payment: { id: string; status: string } | null
+}
+
+/** A SIP as /api/sips returns it (src/lib/sips.ts → sipView). `step` decides the screen. */
+export type SipStep = 'checking' | 'confirm' | 'starting' | 'active' | 'completed' | 'failed' | 'cancelled'
+export type Sip = {
+  id: string; step: SipStep; state: string; isin: string; fund: { name: string; fund_house: string | null }
+  amount: number; frequency: string; installment_day: number | null; number_of_installments: number | null
+  remaining_installments: number | null; start_date: string | null; end_date: string | null
+  next_installment_date: string | null; previous_installment_date: string | null
+  created_at: string | null; activated_at: string | null; cancelled_at: string | null
+  failure: string | null; mandate: Mandate | null; instalments: SipInstalment[]; problems: string[]; sandbox: boolean
+}
+
+export const SIP_LABEL: Record<SipStep, { label: string; tone: '' | 'positive' | 'warning' | 'danger' }> = {
+  checking: { label: 'Being checked', tone: '' },
+  confirm: { label: 'Confirm with OTP', tone: 'warning' },
+  starting: { label: 'Starting', tone: '' },
+  active: { label: 'Active', tone: 'positive' },
+  completed: { label: 'Completed', tone: '' },
+  failed: { label: 'Failed', tone: 'danger' },
+  cancelled: { label: 'Cancelled', tone: '' },
+}
+
+export const FREQUENCY_LABEL: Record<string, string> = { monthly: 'Monthly', daily: 'Daily (business days)', calendar_day_daily: 'Daily (every day)' }
 
 export const fmtDateTime = (s: string | null | undefined) =>
   s ? new Date(s).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'

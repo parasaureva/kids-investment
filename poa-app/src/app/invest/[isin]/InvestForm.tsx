@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { amountProblem, type AmountLimits } from '@/lib/amount'
 import { api, errorText, fieldErrors, inr, onboardingPath, useMe, type FundCard, type Order } from '@/lib/client'
 import { Button, Loading, Note, Screen } from '@/components/ui'
+import ModeToggle from './ModeToggle'
+import SipForm from './SipForm'
 
 type Fund = FundCard & { rules: { cutoff_time: string | null } | null }
 type Bank = { bank_name: string | null; account_number: string }
@@ -12,7 +14,7 @@ type Setup = { availability: { available: boolean; reason: string | null }; limi
 
 // Invest (lumpsum): amount → POST /api/orders (FinPrim purchase) → the order page, which takes the consent OTP and payment.
 // Whether the fund can be bought and its limits come from FinPrim (GET /api/orders/limits/[isin]).
-export default function InvestForm({ isin }: { isin: string }) {
+export default function InvestForm({ isin, mode = 'once', initialAmount = '' }: { isin: string; mode?: 'once' | 'sip'; initialAmount?: string }) {
   const router = useRouter()
   const { me } = useMe()
   const [fund, setFund] = useState<Fund | null>(null)
@@ -29,6 +31,7 @@ export default function InvestForm({ isin }: { isin: string }) {
       .catch((e) => setError(errorText(e)))
   }, [isin])
 
+  if (mode === 'sip' && fund && me) return <SipForm isin={isin} fund={fund} initialAmount={initialAmount} />
   if (error && !fund) return <Screen back={`/funds/${isin}`} title="Invest"><Note kind="error">{error}</Note></Screen>
   if (!me || !fund || !setup) return <Loading />
 
@@ -56,10 +59,10 @@ export default function InvestForm({ isin }: { isin: string }) {
   return (
     <Screen back={`/funds/${isin}`} title="Invest">
       <form className="stack" onSubmit={submit} style={{ flex: 1 }}>
+        <ModeToggle isin={isin} mode="once" />
         <div className="stack" style={{ gap: 4 }}>
           <span className="dim small">{fund.fund_house}</span>
           <h2>{fund.name}</h2>
-          {fund.nav && <span className="dim small">NAV {inr(fund.nav.value, 4)}{fund.nav.date ? ` · ${fund.nav.date}` : ''}</span>}
         </div>
 
         <div className="field">

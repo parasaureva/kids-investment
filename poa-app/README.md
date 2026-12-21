@@ -9,7 +9,7 @@ Next.js (App Router, TypeScript) + MongoDB. Screens and the order flow (ONDC `/s
 |---|---|---|---|---|
 | 1 | Enters mobile number | `POST /api/auth/otp/send` | – (OTP printed in the server log for now) | `otp_requests` |
 | 2 | OTP auto-fills | `POST /api/auth/otp/verify` | – | `otp_requests`, `users` (created), `sessions` |
-| 3 | Browses funds (no KYC) | `GET /api/funds`, `GET /api/funds/[isin]` | – (surplo's fund data, read-only: `mf_data.amfi_data` list + `scheme_masters.scheme_master` purchasable/min amounts + `mf_data.nav_data` + `fund_details.scheme_details`) | – |
+| 3 | Browses funds (no KYC) | `GET /api/funds`, `GET /api/funds/[isin]` | `poa_references.fp_funds` (the funds FinPrim allows, built from Treasury → `scheme_masters.scheme_master` + `nav_master`; see Fund list below) | – |
 | 4 | Taps Invest → consent + PAN, name, DOB, email | `POST /api/kyc/start` | `POST /poa/pre_verifications` | `users`, `consents`, `pre_verifications` |
 | 5 | (app polls) | `GET /api/kyc/status` | `GET /poa/pre_verifications/:id` | `pre_verifications`, `users` |
 | 6a | Already KYC'd → skip to 9 | – | – | – |
@@ -27,7 +27,7 @@ Also: `GET /api/me` (user + stage + next step), `POST /api/auth/logout`, `GET /a
 
 **Payment method:** POA has no API to set one up on its own. The bank is verified here, and the preferred mode
 (NETBANKING / UPI) is stored with netbanking / eNACH support from `ref_bank_master`. Netbanking / UPI is chosen per
-order in `/select` → `/init`; UPI Autopay / eNACH mandates are created during the first SIP order (`/confirm`).
+order in `/select` → `/init`; UPI Autopay / eNACH mandates are created during the first SIP order (`/confirm`) (old ONDC flow; the FinPrim SIP flow is below).
 
 **KYC decision** (from `readiness.code`, per
 [kyc-forms#note-on-kyc-form-reviewing-the-investors-eligibility](https://poa.cybrilla.com/docs/additional-apis/kyc-forms#note-on-kyc-form-reviewing-the-investors-eligibility)):
@@ -96,6 +96,26 @@ Other collections point to a user by `user_id`, which works across databases.
 | `pre_verifications` | KYC readiness / PAN / name / DOB results, or bank check results | [pre-verifications](https://poa.cybrilla.com/docs/additional-apis/pre-verifications#pre-verification-object-parameters) |
 | `poa_api_logs` | every POA call with PAN / account / phone / email masked | ours |
 
+**Fund list (`poa_references.fp_funds`).** `src/lib/fund-sync.ts` takes every ISIN in Treasury → `scheme_masters.scheme_master`
+(16,095 rows = 7,635 ISINs; a fund has 2–4 scheme codes) and calls FinPrim's
+[Fund Scheme V2](https://fintechprimitives.com/docs/api/cybrillapoa/#fund-scheme-v2) once for each:
+`GET /v2/mf_scheme_plans/cybrillapoa/:isin?expand=mf_scheme,mf_fund`. A 200 is stored as FinPrim returns it, replacing the
+earlier row for that ISIN; the only change is that the names are plain columns (`mf_scheme_name`, `mf_fund_name`). A 404 is
+not stored (and removed if it was). `/funds` lists what is stored. surplo's cron refreshes scheme_master nightly at 00:30 UTC.
+The sync sends 80% of FinPrim's per-second limit, read from its rate-limit headers (our sandbox tenant: 5 a second, 300 a
+minute, 18,000 an hour, so 4 a second), and a full run takes about 32 minutes. Rows that aren't Fund Scheme V2 objects are removed first; failed ISINs are retried at the end.
+Run the full check by hand with `POST /api/admin/funds/sync` (locally: a Vercel function can't run 32 minutes); only failed
+calls are logged in `poa_api_logs`.
+
+**Nightly cron (new funds only).** Vercel runs `GET /api/cron/funds-sync` at 12am IST (`30 18 * * *` UTC in `vercel.json`;
+on the Hobby plan it fires somewhere in that hour). It checks only ISINs surplo added to scheme_master in the last 7 days
+(a row's `_id` is when surplo first inserted it) that aren't in `fp_funds` yet, ~30 calls a night, with the same rules: a
+complete 200 is stored, a 404 or incomplete answer is not. It deletes nothing and doesn't re-check stored funds. It stops after
+250 s; whatever is left is still new the next night. Each run writes one summary row to `poa_app.poa_api_logs`: filter
+`{ path: "cron:/api/cron/funds-sync" }` (`added`, `not_on_finprim`, `incomplete`, `failed`, `carried_over`).
+Run it by hand from the console with `POST /api/admin/funds/sync?new=1` (optionally `&days=30`).
+Needs `CRON_SECRET` in Vercel's environment (Vercel sends it as `Authorization: Bearer …`); without it the route refuses every call.
+
 `onboarding_stage`: PHONE_VERIFIED → KYC_STARTED → KYC_SUBMITTED → KYC_VERIFIED → READY (only moves forward).
 Only READY users may invest (`can_invest` in `/api/me`).
 
@@ -112,6 +132,41 @@ Only READY users may invest (`can_invest` in `/api/me`).
 | `mandates` | UPI Autopay / eNACH mandate | `on_confirm`, `on_status` |
 | `poa_catalog` | scheme plan in POA's catalog (ISIN → POA item id) | `on_search` |
 | `ondc_messages` | every signed request and callback, in full | every call |
+
+## SIPs (Phase 3): UPI Autopay mandate, then the SIP — `src/lib/sips.ts`
+
+Sandbox-tested 21 Dec 2026 on FinPrim's cybrillapoa gateway ([MF purchase plans](https://fintechprimitives.com/docs/api/cybrillapoa/#mf-purchase-plans)).
+
+| Step | Screen | App endpoint | FinPrim call |
+|---|---|---|---|
+| Set up UPI Autopay | `/mandates/new` | `POST /api/mandates` `{limit}` | `POST /api/pg/mandates` (UPI, payout bank's `old_id`, CYBRILLAPOA) → CREATED |
+| Approve it | `/mandates/new` | `POST /api/mandates/[id]/authorize` | `POST /api/pg/payments/emandate/auth` → `token_url` |
+| (sandbox) approve / reject | `/mandates/new` | `POST /api/mandates/[id]/simulate` | `POST /api/pg/simulate/mandates/:id` → APPROVED + UMRN |
+| List / cancel mandates | `/mandates` | `GET /api/mandates`, `POST /api/mandates/[id]/cancel` | `GET /api/pg/mandates/:id`, `POST /api/pg/mandates/:id/cancel` |
+| SIP limits | `/invest/[isin]?mode=sip` | `GET /api/sips/limits/[isin]` | Fund Scheme V2 `sip` thresholds (monthly, daily, calendar_day_daily) |
+| Start the SIP | `/invest/[isin]?mode=sip` | `POST /api/sips` | `POST /v2/mf_purchase_plans` (systematic, `payment_method: mandate`, `gateway: ondc`) → created → review_completed |
+| Consent | `/sips/[id]` | `POST /api/sips/[id]/otp`, `POST /api/sips/[id]/confirm` | `PATCH /v2/mf_purchase_plans {state: confirmed, consent}` → active |
+| Instalments | `/sips/[id]` | `GET /api/sips/[id]` (debits unpaid ones), `POST /api/sips/[id]/instalments/[pid]/pay` | `GET /v2/mf_purchases?plan=`, **`POST /api/pg/payments/nach`** |
+| (sandbox) next instalment now / debit result | `/sips/[id]` | `POST /api/sips/[id]/instalments`, `…/instalments/[pid]/simulate` | `POST /v2/mf_purchases {plan}`, `POST /api/pg/simulate/payments/:id` |
+| Skip / cancel | `/sips/[id]` | `POST /api/sips/[id]/skip`, `POST /api/sips/[id]/cancel` | `…/:id/skip_instructions`, `POST /v2/mf_purchase_plans/cancel` |
+| All users' due instalments | console | `POST /api/admin/sips/collect` | the same debit, for every active SIP (a cron later) |
+
+**FinPrim does not debit instalments by itself.** It creates each instalment's purchase, but an unpaid one fails with
+`fp_payment_expired`, and after a few FinPrim cancels the plan (the 14 Dec console test). The app starts the debit with
+`POST /api/pg/payments/nach {amc_order_ids: [old_id], mandate_id}` whenever a SIP is opened, and for everyone through
+`/api/admin/sips/collect`, which needs a daily cron before going live.
+
+**Sandbox findings (21 Dec):** `POST /v2/mf_purchase_plans/cancel` works. It answers with the plan still `active`, and
+the plan turns `cancelled` a few seconds later, so the SIP page re-checks every 3 s after a cancel. FinPrim stored
+`cancellation_code: custom_reason` although we sent `invest_later`.
+
+**Stored (no new collections), all in `poa_app` with `source: "app"`:**
+- `fp_mandates`: the mandates.
+- `fp_purchase_plans`: the SIPs.
+- `fp_purchases`: each instalment, with `data.plan` set to the SIP id. These also appear under Orders as "SIP instalment".
+- `fp_payments`: each mandate debit (`payment_type: NACH`), and each approval link (`payment_type: MANDATE_AUTH`).
+- `otp_requests` / `consents`: the OTP and consent, using the order's `order_consent` purpose and type.
+- `poa_api_logs`: every call.
 
 ## Orders on ONDC (build step 1 done: signing, callbacks, message log)
 

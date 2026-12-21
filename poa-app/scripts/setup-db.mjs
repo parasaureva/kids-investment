@@ -13,6 +13,7 @@ const uri = process.env.MONGODB_URI
 const dbName = process.env.APP_DB || 'poa_app'
 const reportsDbName = process.env.REPORTS_DB || 'poa_reports'
 const userDataDbName = process.env.USER_DATA_DB || 'poa_user_data'
+const referencesDbName = process.env.REFERENCES_DB || 'poa_references'
 if (!uri) {
   console.error('MONGODB_URI is not set (put it in .env.local)')
   process.exit(1)
@@ -375,6 +376,22 @@ for (const name of FP_COLLECTIONS) {
     indexes: [[{ fp_id: 1 }, { unique: true }], [{ user_id: 1, updated_at: -1 }], [{ state: 1 }]],
   }
 }
+
+// poa_references.fp_funds — the fund list: for every ISIN in Treasury → scheme_masters.scheme_master, FinPrim's Fund
+// Scheme V2 object (GET /v2/mf_scheme_plans/cybrillapoa/:isin?expand=mf_scheme,mf_fund) stored as returned, except the two
+// names are plain columns (mf_scheme.name → mf_scheme_name, mf_fund.name → mf_fund_name); ISINs
+// FinPrim doesn't have (404) are not stored. Built by src/lib/fund-sync.ts (POST /api/admin/funds/sync).
+// master-db/seed.mjs only touches ref_* tables, so it leaves this one alone.
+const referenceCollections = {}
+referenceCollections.fp_funds = {
+  validator: schema(['isin', 'gateway', 'active', 'thresholds'], {
+    object: strOrNull, gateway: str, isin: str, type: strOrNull, option: strOrNull, idcw_option: strOrNull, active: bool,
+    mf_scheme_name: strOrNull, mf_fund_name: strOrNull,
+    thresholds: { bsonType: 'array', items: { bsonType: 'object', required: ['type'], properties: { type: str } } },
+  }),
+  indexes: [[{ isin: 1 }, { unique: true }], [{ mf_scheme_name: 1 }], [{ mf_fund_name: 1 }], [{ option: 1 }]],
+}
+
 // poa_user_data: the investor's details, named without the fp_ prefix. FinPrim bank accounts are in bank_accounts
 // (above), merged with the app's. users and kyc_details stay in poa_app.
 const userCollections = {}
@@ -430,8 +447,8 @@ async function setUp(db, dbLabel, all) {
     } else {
       await db.createCollection(name, { validator, validationLevel: 'strict', validationAction: 'error' })
     }
-    // Report collections can change how they store rows (see REPORT_UNIQUE): drop their indexes that are no longer listed.
-    if (name.startsWith('fp_report_')) {
+    // Report collections and fp_funds can change how they store rows: drop their indexes that are no longer listed.
+    if (name.startsWith('fp_report_') || name === 'fp_funds') {
       const wanted = new Set(indexes.map(([keys]) => JSON.stringify(keys)))
       for (const ix of await db.collection(name).indexes()) {
         if (ix.name !== '_id_' && !wanted.has(JSON.stringify(ix.key))) { await db.collection(name).dropIndex(ix.name); console.log(`  dropped  ${name} index ${ix.name}`) }
@@ -448,6 +465,7 @@ try {
   await setUp(client.db(userDataDbName), userDataDbName, userCollections)
   await setUp(client.db(dbName), dbName, collections)
   await setUp(client.db(reportsDbName), reportsDbName, reportCollections)
+  await setUp(client.db(referencesDbName), referencesDbName, referenceCollections)
   console.log('Done.')
 } finally {
   await client.close()
