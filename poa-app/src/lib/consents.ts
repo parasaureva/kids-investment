@@ -1,5 +1,5 @@
 import type { ObjectId } from 'mongodb'
-import { appDb } from './db'
+import { userDataDb } from './db'
 
 // The exact text the user agrees to. Bump `version` whenever the wording changes; old rows keep the old text.
 export const CONSENTS = {
@@ -23,6 +23,16 @@ export const CONSENTS = {
     text: 'I do not wish to nominate anyone for my mutual fund investments. I understand that without a nominee, ' +
       'my legal heirs will have to complete additional formalities to claim the investments.',
   },
+  // Cybrilla Lookup APIs (consent boxes on /login). Cybrilla's pre-approved wording with our name: it must not be changed.
+  // https://poa.cybrilla.com/docs/additional-apis/lookups#obligations-and-limitations-for-lookup-apis
+  customer_data_lookup: {
+    version: '2026-12-22',
+    text: 'I allow Aureva Wealth to fetch my demographic details using my phone number and name from the credit bureau via Cybrilla and its partners.',
+  },
+  bank_account_lookup: {
+    version: '2026-12-22',
+    text: 'I allow Aureva Wealth to fetch my bank account details using my phone number via Cybrilla and its partners.',
+  },
   // Agreed with an OTP on every order; FinPrim keeps the per-order record (the purchase's `consent`).
   order_consent: {
     version: '2026-12-17',
@@ -34,11 +44,11 @@ export const CONSENTS = {
 export type ConsentType = keyof typeof CONSENTS
 
 /** One row per user + consent type + version: the first acceptance is kept, repeats are ignored. */
-export async function recordConsent(userId: ObjectId, type: ConsentType, ip: string | null) {
+export async function recordConsent(userId: ObjectId, type: ConsentType, ip: string | null, at = new Date()) {
   const { text, version } = CONSENTS[type]
-  await (await appDb()).collection('consents').updateOne(
+  await (await userDataDb()).collection('consents').updateOne(
     { user_id: userId, type, version },
-    { $setOnInsert: { user_id: userId, type, text, version, accepted_at: new Date(), ip } },
+    { $setOnInsert: { user_id: userId, type, text, version, accepted_at: at, ip } },
     { upsert: true },
   )
 }

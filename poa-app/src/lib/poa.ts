@@ -51,7 +51,20 @@ export function mask(value: unknown): unknown {
   return value
 }
 
-type Options = { json?: unknown; form?: FormData; userId?: ObjectId | null }
+type Options = {
+  json?: unknown; form?: FormData; userId?: ObjectId | null
+  /** Keys whose values never reach poa_api_logs (replaced by "[redacted]"), e.g. a lookup's fetched `data`. */
+  redact?: string[]
+}
+
+/** A copy of `value` with every key in `keys` (at any depth) replaced by "[redacted]". */
+function redacted(value: unknown, keys: string[]): unknown {
+  if (Array.isArray(value)) return value.map((v) => redacted(v, keys))
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, keys.includes(k) && v !== null ? '[redacted]' : redacted(v, keys)]))
+  }
+  return value
+}
 
 /** Calls POA, logs the call (masked) to `poa_api_logs`, and returns the parsed JSON body. Non-2xx → ApiError. */
 export async function poa<T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PATCH', path: string, opts: Options = {}): Promise<T> {
@@ -94,9 +107,10 @@ export async function poa<T = Record<string, unknown>>(method: 'GET' | 'POST' | 
   } finally {
     // Logging must never break the request.
     appDb().then((db) => db.collection('poa_api_logs').insertOne({
-      user_id: opts.userId ?? null, method, path: path.replace(/\/(pv|kycf|file)_[A-Za-z0-9]+/g, '/$1_…'),
+      user_id: opts.userId ?? null, method, path: path.replace(/\/(pv|kycf|file|cdl|bal)_[A-Za-z0-9]+/g, '/$1_…'),
       http_status: status, duration_ms: Date.now() - started,
-      request: opts.form ? { form_data: [...opts.form.keys()] } : mask(opts.json), response: mask(data),
+      request: opts.form ? { form_data: [...opts.form.keys()] } : mask(redacted(opts.json, opts.redact ?? [])),
+      response: mask(redacted(data, opts.redact ?? [])),
       error, created_at: new Date(),
     })).catch((e) => console.error('poa_api_logs insert failed', e))
   }

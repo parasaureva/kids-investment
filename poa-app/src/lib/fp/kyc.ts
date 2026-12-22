@@ -5,7 +5,7 @@ import { ApiError } from '../http'
 import { decide, savePreVerification, type KycNext, type PoaPreVerification } from '../kyc'
 import { poa } from '../poa'
 
-// KYC check before a console purchase or SIP. FinPrim only checks KYC after the order is accepted, at the AMC, and
+// KYC check before a purchase or SIP. FinPrim only checks KYC after the order is accepted, at the AMC, and
 // then fails it (failure code pan_kyc_incomplete: "KYC verification of the investor PAN is not completed").
 // So we run the same POA readiness check the app uses (POST /poa/pre_verifications,
 // https://poa.cybrilla.com/docs/additional-apis/pre-verifications) for the account's investor first.
@@ -83,20 +83,4 @@ export async function kycOfAccount(account: string, fresh = false): Promise<Acco
   }
   if (pv.status === 'completed') cache.set(account, { at: Date.now(), result: out })
   return out
-}
-
-/** Console purchases, batch purchases and SIPs: refuse before FinPrim when an investor's KYC isn't verified. */
-export async function assertKycVerified(resourceKey: string, body: Record<string, unknown>) {
-  if (!['purchases', 'purchase-plans'].includes(resourceKey)) return
-  const batch = Array.isArray(body.mf_purchases) ? (body.mf_purchases as Record<string, unknown>[]) : [body]
-  const accounts = [...new Set(batch.map((o) => o?.mf_investment_account).filter((a): a is string => typeof a === 'string' && a !== ''))]
-  for (const account of accounts) await assertAccount(account)
-}
-
-async function assertAccount(account: string) {
-  const k = await kycOfAccount(account)
-  if (!k.verified) {
-    throw new ApiError(409, 'kyc_not_verified', `KYC not verified for ${k.name ?? k.profile} (${k.pan ?? 'no PAN'}): ${k.message} Complete KYC before investing.`,
-      { mf_investment_account: [`KYC not verified${k.code ? ` (${k.code})` : ''}`] })
-  }
 }

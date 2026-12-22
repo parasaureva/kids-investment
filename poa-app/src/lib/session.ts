@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import { cookies } from 'next/headers'
 import { ObjectId, type WithId, type Document } from 'mongodb'
-import { appDb } from './db'
+import { userDataDb } from './db'
 import { env, isProduction } from './env'
 import { ApiError } from './http'
 
@@ -44,7 +44,7 @@ export async function requireUser(): Promise<WithId<Document>> {
   if (!raw) throw new ApiError(401, 'not_logged_in', 'Log in with your mobile number first')
   const userId = userIdFrom(raw)
   if (!userId) throw new ApiError(401, 'session_expired', 'Your session expired. Log in again')
-  const user = await (await appDb()).collection('users').findOne({ _id: userId })
+  const user = await (await userDataDb()).collection('users').findOne({ _id: userId })
   if (!user) throw new ApiError(401, 'user_not_found', 'Log in again')
   return user
 }

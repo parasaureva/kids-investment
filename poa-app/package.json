@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "docs:check": "node scripts/check-knowledge.mjs",
     "db:setup": "node --env-file=.env.local scripts/setup-db.mjs",
     "refs:build": "node master-db/build-data.mjs",
     "refs:seed": "node --env-file=.env.local master-db/seed.mjs",

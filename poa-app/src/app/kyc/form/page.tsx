@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { api, errorText, fieldErrors, useBrowserValue, usePolling, type ApiFailure } from '@/lib/client'
+import { api, errorText, fieldErrors, type ApiFailure, useBrowserValue, useLookupPrefill, usePolling, useRedirect } from '@/lib/client'
 import { Button, Check, ChoiceChips, Loading, Note, Screen, Spinner, Steps, TextField, type Option } from '@/components/ui'
 
 // The POA KYC form, step by step. Which steps show is driven by `fields_needed` from POA.
@@ -51,12 +51,46 @@ async function fetchForm(): Promise<KycForm> {
   }
 }
 
+// "About you" (/about) answers, in FinPrim's spellings; POA spells occupation "housewife" and PEP differently.
+type About = {
+  saved: boolean
+  values: {
+    marital_status: string | null; father_name: string | null; spouse_name: string | null; pep_details: string | null; place_of_birth: string | null
+    country_of_birth: string; gender: string | null; occupation: string | null; income_slab: string | null; email: string | null
+    geo_location: { latitude: number; longitude: number } | null
+  }
+}
+const POA_PEP: Record<string, string> = { not_applicable: 'no_exposure', pep_exposed: 'pep', pep_related: 'related_pep' }
+const POA_OCCUPATION: Record<string, string> = { house_wife: 'housewife' }
+const AUTO_STEPS = ['details', 'occupation', 'other']
+
+/** The KYC form fields for one step, from the About you answers. */
+function fromAbout(step: string, a: About['values'], form: KycForm): Record<string, unknown> {
+  if (step === 'details') return {
+    ...(form.fields_needed.includes('email_address') && a.email ? { email_address: a.email } : {}),
+    residential_status: 'resident', gender: a.gender, marital_status: a.marital_status,
+    ...(a.marital_status === 'married' ? { spouse_name: a.spouse_name } : { father_name: a.father_name }),
+  }
+  if (step === 'occupation') return {
+    occupation_type: a.occupation && (POA_OCCUPATION[a.occupation] ?? a.occupation), income_slab: a.income_slab,
+    pep_details: a.pep_details && (POA_PEP[a.pep_details] ?? a.pep_details),
+  }
+  const geo = a.geo_location ?? { latitude: 19.076, longitude: 72.8777 } // development without location: Mumbai
+  return {
+    place_of_birth: a.place_of_birth, country_of_birth: a.country_of_birth || 'IN', citizenship_countries: ['IN'], nationality_country: 'IN',
+    tax_residency_other_than_india: false, geo_location: geo,
+  }
+}
+
 export default function KycFormPage() {
   const router = useRouter()
+  const [about, setAbout] = useState<About | null>(null)
+  // Steps already sent from About you; a step that fails stays on screen as a normal form with the error.
+  const [tried, setTried] = useState<string[]>([])
   const [form, setForm] = useState<KycForm | null>(null)
   const [stepOverride, setStepOverride] = useState<string | null>(null)
   const [refs, setRefs] = useState<Record<string, Option[]>>({})
-  const [values, setValues] = useState<Record<string, string>>({ residential_status: 'resident' })
+  const [typed, setValues] = useState<Record<string, string>>({ residential_status: 'resident' })
   const [declared, setDeclared] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
@@ -64,6 +98,10 @@ export default function KycFormPage() {
   const returned = useBrowserValue(() => new URLSearchParams(window.location.search).get('returned')) ?? ''
 
   const load = useCallback(() => fetchForm().then(setForm, (e) => setError(errorText(e))), [])
+
+  // The questions are asked once, on "About you" (/about); it comes first.
+  useRedirect((u) => (u.has_about ? null : '/about'))
+  useEffect(() => { api<About>('/api/about').then(setAbout, () => setAbout(null)) }, [])
 
   useEffect(() => {
     fetchForm().then(setForm, (e) => setError(errorText(e)))
@@ -73,12 +111,37 @@ export default function KycFormPage() {
       .catch((e) => setError(errorText(e)))
   }, [])
 
+  // "Fetch my details" (consent boxes on /login): gender, occupation and income start filled when the fetched value is one of POA's
+  // options (POA spells "housewife" without the lookup's underscore); what the user picks always wins.
+  const fetched = useLookupPrefill()?.details
+  const pick = (table: string, v: string | null | undefined) => {
+    const want = v === 'house_wife' ? 'housewife' : v
+    return want && (refs[table] ?? []).some((o) => o.value === want) ? want : null
+  }
+  const filled = Object.fromEntries(([['gender', pick('ref_gender', fetched?.gender)], ['occupation_type', pick('ref_occupation', fetched?.occupation)],
+    ['income_slab', pick('ref_income_slab', fetched?.income_slab)]] as const).filter(([, v]) => v)) as Record<string, string>
+  const fromAnswers = about?.saved && form
+    ? Object.fromEntries(Object.entries({ ...fromAbout('details', about.values, form), ...fromAbout('occupation', about.values, form), place_of_birth: about.values.place_of_birth })
+      .filter(([, x]) => typeof x === 'string' && x)) as Record<string, string>
+    : {}
+  const values: Record<string, string> = { ...filled, ...fromAnswers, ...typed }
+
   const step = form ? currentStep(form) : null
   const activeStep = stepOverride ?? step
-  const activeStepIndex = STEP_ORDER.indexOf(activeStep!)
   // While POA reviews eligibility, or after DigiLocker / e-sign, keep refreshing.
   usePolling(async () => { await load(); return false }, 4000, step === 'review' || step === 'processing')
   useEffect(() => { if (step === 'submitted') router.replace('/kyc/pending') }, [step, router])
+
+  // Details, occupation and place of birth were answered on About you: send them without showing those steps.
+  const autoStep = about?.saved && form && !stepOverride && step && AUTO_STEPS.includes(step) ? step : null
+  const sending = Boolean(autoStep && !tried.includes(autoStep)) || (busy && Boolean(autoStep))
+  useEffect(() => {
+    if (!autoStep || !about || !form || tried.includes(autoStep)) return
+    void Promise.resolve().then(async () => {
+      setTried((t) => [...t, autoStep])
+      await save(fromAbout(autoStep, about.values, form))
+    })
+  }, [autoStep, about, form, tried])
 
   const set = (k: string) => (v: string) => setValues((s) => ({ ...s, [k]: v }))
 
@@ -125,7 +188,8 @@ export default function KycFormPage() {
   }
 
   function previousStep() {
-    if (activeStepIndex > 0) setStepOverride(STEP_ORDER[activeStepIndex - 1])
+    const i = order.indexOf(activeStep!)
+    if (i > 0) setStepOverride(order[i - 1])
   }
 
   async function uploadSignature(file: File) {
@@ -144,17 +208,21 @@ export default function KycFormPage() {
   }
 
   if (!form) return error ? <Screen back="/funds"><Note kind="error">{error}</Note></Screen> : <Loading />
-  const stepIndex = activeStepIndex + 1
+  // With About you answered, the first three steps are sent for the user: count and go back through the rest only.
+  const order = about?.saved ? STEP_ORDER.filter((x) => !AUTO_STEPS.includes(x)) : STEP_ORDER
+  const stepIndex = order.indexOf(activeStep!) + 1
+  const canGoBack = stepIndex > 1
 
   return (
     <Screen back="/funds" title={`KYC (${form.type === 'fresh' ? 'new' : 'update'})`}>
-      {stepIndex > 0 && <Steps total={STEP_ORDER.length} current={stepIndex} />}
+      {stepIndex > 0 && <Steps total={order.length} current={stepIndex} />}
       {returned && <Note kind="info">Back from {returned === 'proof' ? 'DigiLocker' : 'e-sign'}. Status refreshed.</Note>}
       {error && <Note kind="error">{error}</Note>}
 
       {step === 'review' && <div className="center"><Spinner /><h2>Checking eligibility…</h2><p className="dim">Cybrilla is reviewing which KYC form you need.</p></div>}
+      {sending && <div className="center"><Spinner /><h2>Filling in your KYC form…</h2><p className="dim">Using the details you gave us.</p></div>}
 
-      {activeStep === 'details' && (
+      {activeStep === 'details' && !sending && (
         <>
           <h2>Basic details</h2>
           {form.fields_needed.includes('email_address') && (
@@ -184,7 +252,7 @@ export default function KycFormPage() {
         </>
       )}
 
-      {activeStep === 'occupation' && (
+      {activeStep === 'occupation' && !sending && (
         <>
           <h2>Occupation and income</h2>
           <ChoiceChips label="Occupation" options={refs.ref_occupation ?? []} value={values.occupation_type} onChange={set('occupation_type')} />
@@ -199,7 +267,7 @@ export default function KycFormPage() {
         </>
       )}
 
-      {activeStep === 'other' && (
+      {activeStep === 'other' && !sending && (
         <>
           <h2>A few more details</h2>
           <TextField label="Place of birth (city)" autoComplete="address-level2"
@@ -221,7 +289,7 @@ export default function KycFormPage() {
           <input className="input" type="file" accept="image/png,image/jpeg,application/pdf" disabled={busy}
             onChange={(e) => e.target.files?.[0] && uploadSignature(e.target.files[0])} />
           {busy && <Spinner />}
-          {activeStepIndex > 0 && <Button type="button" onClick={previousStep} disabled={busy}>Previous</Button>}
+          {canGoBack && <Button type="button" onClick={previousStep} disabled={busy}>Previous</Button>}
         </>
       )}
 
@@ -236,7 +304,7 @@ export default function KycFormPage() {
             : form.digilocker.url
               ? <a className="btn primary" href={form.digilocker.url}>Continue to DigiLocker</a>
               : <Note>Waiting for the DigiLocker link…</Note>}
-          <Button onClick={previousStep} disabled={busy}>Previous</Button>
+          {canGoBack && <Button onClick={previousStep} disabled={busy}>Previous</Button>}
           <Button onClick={load}>I&apos;ve finished — refresh status</Button>
         </>
       )}
@@ -247,7 +315,7 @@ export default function KycFormPage() {
           <p className="dim">Sign with Aadhaar OTP. After signing, the form is submitted to the KYC registration agency.</p>
           <div className="spacer" />
           <a className="btn primary" href={form.esign.url!}>Continue to e-sign</a>
-          <Button onClick={previousStep} disabled={busy}>Previous</Button>
+          {canGoBack && <Button onClick={previousStep} disabled={busy}>Previous</Button>}
           <Button onClick={load}>I&apos;ve signed — refresh status</Button>
         </>
       )}

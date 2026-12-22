@@ -1,5 +1,5 @@
 import type { Document, Filter, WithId } from 'mongodb'
-import { appDb, userDataDb } from '../db'
+import { userDataDb } from '../db'
 import { poa } from '../poa'
 import { refreshKycCheck, saveKycForm, type PoaKycForm } from '../kyc'
 
@@ -11,7 +11,7 @@ import { refreshKycCheck, saveKycForm, type PoaKycForm } from '../kyc'
 //   kyc_details       the latest KYC form (POST/PATCH/GET /poa/kyc_forms): status, DigiLocker, e-sign, the answers sent
 //                     https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters
 //   bank_accounts     whether a bank account is verified
-// It answers in FinPrim's report shape ({ data: { columns, rows }, filter_by }) so the console saves and shows it
+// It answers in FinPrim's report shape ({ data: { columns, rows }, filter_by }) so Admin → Reports saves and shows it
 // like the "Other Reports" (src/lib/fp/reports.ts). With refresh_from_poa, KYC checks and forms still in progress
 // are fetched from POA first (at most REFRESH_LIMIT of each), so the rows show POA's latest status.
 
@@ -60,11 +60,10 @@ function userFilter(f: Filters): Filter<Document> {
 
 /** Brings checks and forms still in progress up to date from POA, the same way the app's KYC screens do. */
 async function refreshFromPoa(users: WithId<Document>[]) {
-  const db = await appDb()
   const result = { checks_refreshed: 0, forms_refreshed: 0, failed: [] as string[] }
 
   const pvIds = users.map((u) => u.latest_pre_verification_id).filter(Boolean)
-  const openChecks = new Set((await db.collection('pre_verifications')
+  const openChecks = new Set((await (await userDataDb()).collection('pre_verifications')
     .find({ pre_verification_id: { $in: pvIds }, status: 'accepted' }, { projection: { pre_verification_id: 1 } }).toArray())
     .map((p) => p.pre_verification_id as string))
   for (const u of users.filter((x) => openChecks.has(x.latest_pre_verification_id)).slice(0, REFRESH_LIMIT)) {
@@ -72,12 +71,12 @@ async function refreshFromPoa(users: WithId<Document>[]) {
   }
 
   const formIds = users.map((u) => u.latest_kyc_form_id).filter(Boolean)
-  const openForms = new Set((await db.collection('kyc_details')
+  const openForms = new Set((await (await userDataDb()).collection('kyc_details')
     .find({ kyc_form_id: { $in: formIds }, status: { $in: OPEN_FORM } }, { projection: { kyc_form_id: 1 } }).toArray())
     .map((k) => k.kyc_form_id as string))
   for (const u of users.filter((x) => openForms.has(x.latest_kyc_form_id)).slice(0, REFRESH_LIMIT)) {
     // Read the user again: refreshKycCheck above may have moved their stage on.
-    const fresh = (await db.collection('users').findOne({ _id: u._id })) ?? u
+    const fresh = (await (await userDataDb()).collection('users').findOne({ _id: u._id })) ?? u
     try {
       const form = await poa<PoaKycForm>('GET', `/poa/kyc_forms/${u.latest_kyc_form_id}`, { userId: u._id })
       await saveKycForm(fresh, form)
@@ -89,17 +88,16 @@ async function refreshFromPoa(users: WithId<Document>[]) {
 
 /** Builds the KYC report from the app's tables, in FinPrim's report shape. */
 export async function runKycReport(filters: Filters) {
-  const db = await appDb()
   const q = userFilter(filters)
-  let users = await db.collection('users').find(q).sort({ created_at: -1 }).limit(2000).toArray()
+  let users = await (await userDataDb()).collection('users').find(q).sort({ created_at: -1 }).limit(2000).toArray()
 
   const refresh = filters.refresh_from_poa ? await refreshFromPoa(users) : null
-  if (refresh) users = await db.collection('users').find(q).sort({ created_at: -1 }).limit(2000).toArray()
+  if (refresh) users = await (await userDataDb()).collection('users').find(q).sort({ created_at: -1 }).limit(2000).toArray()
 
   const ids = users.map((u) => u._id)
   const [checks, forms, banks] = await Promise.all([
-    db.collection('pre_verifications').find({ user_id: { $in: ids }, purpose: 'kyc' }, { projection: { poa_object: 0 } }).sort({ created_at: -1 }).toArray(),
-    db.collection('kyc_details').find({ user_id: { $in: ids } }, { projection: { poa_object: 0 } }).sort({ created_at: -1 }).toArray(),
+    (await userDataDb()).collection('pre_verifications').find({ user_id: { $in: ids }, purpose: 'kyc' }, { projection: { poa_object: 0 } }).sort({ created_at: -1 }).toArray(),
+    (await userDataDb()).collection('kyc_details').find({ user_id: { $in: ids } }, { projection: { poa_object: 0 } }).sort({ created_at: -1 }).toArray(),
     (await userDataDb()).collection('bank_accounts').find({ user_id: { $in: ids } }, { projection: { user_id: 1, verification_status: 1 } }).toArray(),
   ])
   // The latest of each per user (rows are sorted newest first, so the first one seen wins).

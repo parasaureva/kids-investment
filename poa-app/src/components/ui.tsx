@@ -2,7 +2,8 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useId, type ReactNode } from 'react'
+import { useEffect, useId, type ReactNode } from 'react'
+import { onboardingPath, useMe, type Me } from '@/lib/client'
 
 // Small building blocks shared by all screens. Styling is in globals.css (CSS variables), so it can be reskinned later.
 
@@ -37,30 +38,43 @@ export function Screen({ title, back, right, nav, wide, roomy, children }: {
   )
 }
 
-// The onboarding flow in order. Every screen on this list gets Previous / Next buttons at the bottom.
-// Screens still apply their own rules (e.g. /bank sends you to /kyc until KYC is verified).
-export const FLOW: { href: string; label: string }[] = [
+// The onboarding flow in order. Every screen on this list gets Previous / Next buttons at the bottom, but only the
+// screens this user needs are on it (`needed`): a user whose KYC is already done never sees the KYC form, KYC pending
+// or the checking screen, so the flow stays as short as possible. Screens still apply their own rules too.
+type Step = { href: string; label: string; needed?: (me: Me) => boolean }
+const kycOpen = (me: Me) => me.kyc_status !== 'VERIFIED'
+export const FLOW: Step[] = [
   { href: '/funds', label: 'Funds' },
-  { href: '/kyc', label: 'KYC details' },
-  { href: '/kyc/checking', label: 'KYC check' },
-  { href: '/kyc/form', label: 'KYC form' },
-  { href: '/kyc/pending', label: 'KYC pending' },
+  { href: '/kyc', label: 'PAN details', needed: kycOpen },
   { href: '/bank', label: 'Bank account' },
-  { href: '/onboarding', label: 'Investor details' },
+  { href: '/kyc/checking', label: 'KYC check', needed: (me) => me.kyc_status === 'CHECKING' },
+  { href: '/about', label: 'About you', needed: (me) => me.kyc_status !== 'NOT_STARTED' && me.kyc_status !== 'CHECKING' },
+  { href: '/kyc/form', label: 'KYC form', needed: (me) => me.kyc_status === 'NOT_COMPLIANT' || me.kyc_status === 'FORM_IN_PROGRESS' },
+  { href: '/kyc/pending', label: 'KYC pending', needed: (me) => me.kyc_status === 'SUBMITTED' },
+  { href: '/onboarding', label: 'Nominee' },
   { href: '/profile', label: 'Profile' },
 ]
+// Opening one of these when it doesn't apply (e.g. the KYC form after KYC came back done) goes to the user's real next
+// screen instead of showing an error. The others already send the user on themselves.
+const REDIRECT_IF_NOT_NEEDED = ['/kyc/form', '/kyc/pending']
 
 /** Previous / Next buttons for the current step of FLOW (renders nothing on other pages). */
 export function StepNav() {
   const path = usePathname()
-  const i = FLOW.findIndex((s) => s.href === path)
-  if (i === -1) return null
-  const prev = FLOW[i - 1]
-  const next = FLOW[i + 1]
+  const router = useRouter()
+  const { me } = useMe({ required: false })
+  const steps = FLOW.filter((s) => !s.needed || (me ? s.needed(me) : false))
+  const here = FLOW.find((s) => s.href === path)
+  const skip = Boolean(me && here?.needed && !here.needed(me) && REDIRECT_IF_NOT_NEEDED.includes(path))
+  useEffect(() => { if (skip && me) router.replace(onboardingPath(me)) }, [skip, me, router])
+  const i = steps.findIndex((s) => s.href === path)
+  if (i === -1 || !me) return null
+  const prev = steps[i - 1]
+  const next = steps[i + 1]
   return (
-    <nav className="step-nav" aria-label={`Step ${i + 1} of ${FLOW.length}`}>
+    <nav className="step-nav" aria-label={`Step ${i + 1} of ${steps.length}`}>
       {prev ? <Link className="btn" href={prev.href}>← {prev.label}</Link> : <span />}
-      <span className="dim small step-count">{i + 1} / {FLOW.length}</span>
+      <span className="dim small step-count">{i + 1} / {steps.length}</span>
       {next ? <Link className="btn" href={next.href}>{next.label} →</Link> : <span />}
     </nav>
   )
@@ -75,15 +89,15 @@ export function AppNav() {
     { href: '/mandates', label: 'Mandates' },
     { href: '/profile', label: 'Profile' },
     { href: '/admin', label: 'Admin' },
+    { href: '/knowledge', label: 'Knowledge' },
   ]
   return (
     <nav className="app-nav" aria-label="Main">
       <div className="inner">
         <Link href="/funds" className="brand">MF Invest</Link>
-        {items.map((i) => (i.href === '/admin'
-          // A plain link, not <Link>: Next preloads every <Link> on screen, and on the deployed site /admin answers that
-          // preload with a password request (src/proxy.ts), so the browser's sign-in box popped up on every page. Now the
-          // box appears only when Admin is clicked.
+        {items.map((i) => (i.href === '/admin' || i.href === '/knowledge'
+          // A plain link, not <Link>: Next preloads every <Link> on screen, and on the deployed site /admin answers a
+          // signed-out preload with a redirect to the sign-in page (src/proxy.ts). A full page load keeps that simple.
           ? <a key={i.href} href={i.href} className={path.startsWith(i.href) ? 'on' : ''}>{i.label}</a>
           : <Link key={i.href} href={i.href} className={path.startsWith(i.href) ? 'on' : ''}>{i.label}</Link>
         ))}
@@ -98,6 +112,29 @@ export function Button({ children, primary, loading, ...props }: React.ButtonHTM
       {loading ? 'Please wait…' : children}
     </button>
   )
+}
+
+/** Top of a sign-up screen that "Fetch my details" (consent boxes on /login) filled in: the user checks and edits. */
+export function FetchedNote({ what }: { what: string }) {
+  return (
+    <Note>
+      We filled in {what} from the records found for your mobile number (Cybrilla&apos;s lookup, which you agreed to at
+      login). Check {what === 'your bank account' ? 'it' : 'them'} and change anything that&apos;s wrong. Fields marked
+      &ldquo;Fetched for you&rdquo; came from there.
+    </Note>
+  )
+}
+
+/** Signs out of Admin / Knowledge (deployed site only; development has no sign-in). */
+export function ConsoleSignOut() {
+  if (process.env.NODE_ENV !== 'production') return null
+  const signOut = async () => {
+    await fetch('/api/admin/login', { method: 'DELETE' }).catch(() => {})
+    // A full page load on purpose: the proxy has to see that the cookie is gone.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.href = '/admin/login'
+  }
+  return <button type="button" className="btn small" onClick={signOut}>Sign out</button>
 }
 
 export function TextField({ label, error, hint, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string }) {
@@ -115,8 +152,8 @@ export function TextField({ label, error, hint, ...props }: React.InputHTMLAttri
 
 export type Option = { value: string; label: string }
 
-export function ChoiceChips({ label, options, value, onChange, error, columns = 2, wrap }: {
-  label: string; options: Option[]; value: string | undefined; onChange: (v: string) => void; error?: string; columns?: number
+export function ChoiceChips({ label, options, value, onChange, error, hint, columns = 2, wrap }: {
+  label: string; options: Option[]; value: string | undefined; onChange: (v: string) => void; error?: string; hint?: string; columns?: number
   /** Chips size to their text and wrap onto new lines (for long or many options). */
   wrap?: boolean
 }) {
@@ -130,6 +167,7 @@ export function ChoiceChips({ label, options, value, onChange, error, columns = 
           </button>
         ))}
       </div>
+      {hint && !error && <span className="dim small">{hint}</span>}
       {error && <span className="error">{error}</span>}
     </div>
   )

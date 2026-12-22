@@ -6,7 +6,6 @@ import { api, errorText } from '@/lib/client'
 import { Note, Spinner } from '@/components/ui'
 import { AdminHead, Icon, StatusPill, type IconName } from '@/components/admin/AdminShell'
 import ReportConsole from '@/components/admin/ReportConsole'
-import { ConsoleContext, type Ctx } from '@/components/admin/ConsoleShell'
 
 type Endpoint = {
   key: string; label: string; method: string; path: string; source: 'FinPrim' | 'App'; page: string | null; stored: string | null
@@ -15,9 +14,7 @@ type Endpoint = {
 type Result = { key: string; works: boolean; status: number | null; ms: number; rows: number | null; message: string | null; filters: Record<string, unknown> }
 type Check = { endpoints: Endpoint[]; tested_at?: string; account?: string | null; results?: Result[] }
 
-// The report pages are the FinPrim console's (src/components/admin/ReportConsole.tsx), shown here without the console
-// frame: no "acting for" user, so runs aren't tied to an investor.
-const NO_CONSOLE: Ctx = { users: [], user: null, setUserId: () => {}, clientIp: '', sandbox: true, tenant: null }
+// Each report page is src/components/admin/ReportConsole.tsx; runs aren't tied to an investor.
 
 const ICON: Record<string, IconName> = {
   'type-summary': 'bars', 'aum-summary': 'pie', 'transaction-list': 'list', 'purchase-list': 'down', 'redemption-list': 'up', 'kyc-report': 'shield',
@@ -71,9 +68,7 @@ export default function Reports({ current }: { current: string }) {
             {DESCRIPTION[current] ?? ''}
           </AdminHead>
           <div className="adm-report">
-            <ConsoleContext.Provider value={NO_CONSOLE}>
-              <ReportConsole key={current} resourceKey={current} />
-            </ConsoleContext.Provider>
+            <ReportConsole key={current} resourceKey={current} />
           </div>
         </>
       ) : (

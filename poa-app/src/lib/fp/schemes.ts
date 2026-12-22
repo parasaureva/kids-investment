@@ -1,6 +1,6 @@
 import { ApiError } from '../http'
 import { fpRaw } from '../finprim'
-import { checkLimits, isIsin, LIMIT_RULES, type SchemePlan } from './limits'
+import type { SchemePlan } from './limits'
 
 // Server side of the fund limits: looks a fund up on FinPrim (Fund Scheme V2) and keeps it for 10 minutes,
 // so typing an ISIN and then placing the order costs one FinPrim call, not several.
@@ -42,23 +42,4 @@ export async function listSchemePlans(): Promise<SchemePlan[]> {
     if (d.last || !d.data.length) break
   }
   return plans
-}
-
-/**
- * Throws a 400 (with one message per field) when an order or plan body is outside its fund's limits.
- * Handles a single body and batch bodies ({ mf_purchases: [...] }).
- */
-export async function assertWithinLimits(resourceKey: string, body: Record<string, unknown>) {
-  const rules = LIMIT_RULES[resourceKey]
-  if (!rules) return
-  const items = Array.isArray(body.mf_purchases) ? (body.mf_purchases as Record<string, unknown>[]) : [body]
-  const isins = [...new Set(items.flatMap((it) => rules.map((r) => it[r.field]).filter(isIsin).map((v) => v.trim().toUpperCase())))]
-  const plans = Object.fromEntries(await Promise.all(isins.map(async (i) => [i, await getSchemePlan(i)] as const)))
-  for (const [n, item] of items.entries()) {
-    const errors = checkLimits(resourceKey, item, plans)
-    if (Object.keys(errors).length) {
-      const where = items.length > 1 ? ` (order ${n + 1})` : ''
-      throw new ApiError(400, 'outside_scheme_limits', `${Object.values(errors)[0]}${where}`, errors)
-    }
-  }
 }

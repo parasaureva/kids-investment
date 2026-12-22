@@ -11,7 +11,7 @@ import { fpRaw, type RateLimit } from './finprim'
 //       Stored only if the response is complete (properResponse): every field the docs list, with the right types.
 // 404 or an incomplete 200 → not stored, and removed if it was there before.
 // Anything else (timeout, 5xx) → retried; ISINs that still fail are listed in the result and their old row is kept.
-// /funds lists what is stored. Full run (all ISINs, ~32 min): POST /api/admin/funds/sync (console, run it locally).
+// /funds lists what is stored. Full run (all ISINs, ~32 min): POST /api/admin/funds/sync (Admin API, run it locally).
 // Scheduled (runFundsCheckPart): the same check for every scheme_master ISIN, once a day, in one go. A Vercel function stops
 // at 300 s and a pass takes ~35 min, so the pass is split into parts of 250 s (~870 ISINs) that run one after the other:
 // each part, when its time is up, calls the next itself, until the last ISIN is done (about 9 parts). New funds FinPrim
@@ -200,6 +200,8 @@ export type BatchResult = {
   stored: number; took_ms: number
   /** Which pass (chain) and which part of it this run was; whether it started the next part. */
   chain?: string; part?: number; next_part_started?: boolean; stopped?: string | null
+  /** Parts run in a row since this start (1–PARTS_PER_START); why the chain paused for the next resume; what the next part answered. */
+  hop?: number; waiting?: string | null; next_part_error?: string | null
 }
 
 /** How a run started: Vercel's cron, or "Run now" on Admin → Cron Jobs. */
@@ -222,8 +224,19 @@ export class SyncBusy extends Error {}
 const STATE_ID = 'funds-sync'
 const LOCK_MS = 330_000   // longer than a function may run (300 s), so a run that died frees the lock by itself
 
-type State = { _id: string; chain?: string | null; next_from?: string | null; pass_done?: number; locked_until?: Date | null; updated_at?: Date }
+type State = { _id: string; chain?: string | null; part?: number; next_from?: string | null; pass_done?: number; locked_until?: Date | null; updated_at?: Date }
 const MAX_PARTS = 20   // a pass needs ~9; this only stops a chain that would never end
+
+/**
+ * How many parts one start (the cron, a resume, Run now) runs in a row. Vercel answers 508 INFINITE_LOOP_DETECTED when a
+ * function's calls to itself go 5 deep: on 21 and 22 Dec 2026 part 5 → part 6 was refused both nights and the pass stopped.
+ * So after 5 parts the chain pauses, and the next resume (a fresh call from Vercel's cron) carries on from where it stopped.
+ */
+export const PARTS_PER_START = 5
+/** vercel.json crons for /api/cron/funds-sync (UTC; on Hobby each fires somewhere within its hour). The start begins a new
+ *  pass at 12:00 am IST; each resume (1:30, 2:30, 3:30 am IST) carries on an unfinished pass and does nothing otherwise. */
+export const START_SCHEDULE = '30 18 * * *'
+export const RESUME_SCHEDULES = ['0 20 * * *', '0 21 * * *', '0 22 * * *']
 
 /**
  * One part of the daily check. Part 1 starts a new pass (chain) at the first ISIN; each later part goes on from where the
@@ -232,8 +245,8 @@ const MAX_PARTS = 20   // a pass needs ~9; this only stops a chain that would ne
  * calls GET {origin}/api/cron/funds-sync?chain=…&part=N+1 to start the next part straight away. A part from an older chain
  * (Run now started a new pass meanwhile) stops. A lock in the same row keeps two parts from running at once.
  */
-export async function runFundsCheckPart({ origin, chain, part = 1, trigger = 'schedule' as CronTrigger, budgetMs = 250_000,
-  path = 'cron:/api/cron/funds-sync' }: { origin: string; chain?: string; part?: number; trigger?: CronTrigger; budgetMs?: number; path?: string }): Promise<BatchResult> {
+export async function runFundsCheckPart({ origin, chain, part = 1, hop = 1, trigger = 'schedule' as CronTrigger, budgetMs = 250_000,
+  path = 'cron:/api/cron/funds-sync' }: { origin: string; chain?: string; part?: number; hop?: number; trigger?: CronTrigger; budgetMs?: number; path?: string }): Promise<BatchResult> {
   const started = Date.now()
   const state = (await appDb()).collection<State>('cron_state')
   try {
@@ -244,9 +257,9 @@ export async function runFundsCheckPart({ origin, chain, part = 1, trigger = 'sc
     if ((e as { code?: number }).code === 11000) throw new SyncBusy('The fund check is already running. It carries on by itself until every fund is checked.')
     throw e
   }
-  const fresh = part === 1
+  const fresh = !chain
   const chainId = fresh ? `${new Date(started).toISOString()}` : chain!
-  const request = { job: 'funds-sync', trigger, chain: chainId, part }
+  const request = { job: 'funds-sync', trigger, chain: chainId, part, hop }
   try {
     const at = await state.findOne({ _id: STATE_ID })
     if (!fresh && (at?.chain !== chainId || !at?.next_from)) {
@@ -254,11 +267,18 @@ export async function runFundsCheckPart({ origin, chain, part = 1, trigger = 'sc
       await state.updateOne({ _id: STATE_ID }, { $set: { locked_until: null } })
       throw new SyncBusy('This pass was replaced by a newer one or is already finished.')
     }
-    const result: BatchResult = { ...await batch(fresh ? null : at!.next_from!, fresh ? 0 : at?.pass_done ?? 0, budgetMs, started), chain: chainId, part }
-    await state.updateOne({ _id: STATE_ID }, { $set: { chain: chainId, next_from: result.next_from, pass_done: result.pass_done, locked_until: null, updated_at: new Date() } })
-    result.stopped = result.pass_completed ? null : part >= MAX_PARTS ? `stopped after ${MAX_PARTS} parts` : null
-    result.next_part_started = !result.pass_completed && part < MAX_PARTS && await startNextPart(origin, chainId, part + 1, trigger)
-    if (!result.pass_completed && part < MAX_PARTS && !result.next_part_started) result.stopped = 'could not start the next part'
+    const result: BatchResult = { ...await batch(fresh ? null : at!.next_from!, fresh ? 0 : at?.pass_done ?? 0, budgetMs, started), chain: chainId, part, hop }
+    await state.updateOne({ _id: STATE_ID }, { $set: { chain: chainId, part, next_from: result.next_from, pass_done: result.pass_done, locked_until: null, updated_at: new Date() } })
+    result.stopped = null; result.waiting = null; result.next_part_error = null; result.next_part_started = false
+    if (!result.pass_completed) {
+      if (part >= MAX_PARTS) result.stopped = `stopped after ${MAX_PARTS} parts`
+      else if (hop >= PARTS_PER_START) result.waiting = `paused after ${PARTS_PER_START} parts in a row (Vercel refuses a 6th self-call); the next resume carries on`
+      else {
+        result.next_part_error = await startNextPart(origin, chainId, part + 1, hop + 1, trigger)
+        result.next_part_started = !result.next_part_error
+        if (result.next_part_error) result.stopped = `could not start the next part (${result.next_part_error}); the next resume carries on`
+      }
+    }
     await logCronRun(path, request, 200, result.took_ms, result, null)
     return result
   } catch (e) {
@@ -280,21 +300,37 @@ export function selfOrigin(req: Request): string {
 /**
  * Calls the cron route for the next part and doesn't wait for it to finish (that takes 250 s): the request is sent and,
  * after 10 s, our side lets go. Vercel keeps a function running when its caller disconnects (request cancellation is
- * off unless a project turns it on), so the next part runs on in its own 300 s. True if the request went out.
+ * off unless a project turns it on), so the next part runs on in its own 300 s. Null if it started; otherwise why not
+ * (saved in the part's log row, so the Cron Jobs page shows it).
  */
-async function startNextPart(origin: string, chain: string, part: number, trigger: CronTrigger): Promise<boolean> {
+async function startNextPart(origin: string, chain: string, part: number, hop: number, trigger: CronTrigger): Promise<string | null> {
   const secret = process.env.CRON_SECRET
-  if (!secret) { console.error('[fund-sync] CRON_SECRET is not set: cannot start the next part'); return false }
-  const url = `${origin}/api/cron/funds-sync?chain=${encodeURIComponent(chain)}&part=${part}&trigger=${trigger}`
+  if (!secret) return 'CRON_SECRET is not set'
+  const url = `${origin}/api/cron/funds-sync?chain=${encodeURIComponent(chain)}&part=${part}&hop=${hop}&trigger=${trigger}`
   try {
     const r = await fetch(url, { headers: { authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(10_000) })
-    // An answer within 10 s means the part was refused at once (401, 409…) rather than started.
-    console.error(`[fund-sync] next part answered ${r.status} straight away`)
-    return false
+    // An answer within 10 s means the part was refused at once (401, 409, Vercel's 508…) rather than started.
+    const vercelError = r.headers.get('x-vercel-error')
+    return `answered ${r.status}${vercelError ? ` ${vercelError}` : ''}`
   } catch (e) {
     // Timed out: the next part is running. Any other failure (DNS, connection refused) means it never started.
-    return (e as Error).name === 'TimeoutError'
+    return (e as Error).name === 'TimeoutError' ? null : (e as Error).message || 'request failed'
   }
+}
+
+/**
+ * Carries on the last pass if it isn't finished (paused after PARTS_PER_START parts, or a hand-off failed): the resume
+ * crons call this, and so does Run now. Null when there is nothing to carry on. Busy (SyncBusy) if a part is running.
+ */
+export async function resumeFundsCheck({ origin, trigger = 'schedule' as CronTrigger, path = 'cron:/api/cron/funds-sync' }:
+  { origin: string; trigger?: CronTrigger; path?: string }): Promise<BatchResult | null> {
+  const at = await (await appDb()).collection<State>('cron_state').findOne({ _id: STATE_ID })
+  if (!at?.chain || !at.next_from) return null
+  // Passes started before the part was kept in cron_state (22 Dec 2026): take it from the last part's log row.
+  const last = at.part ? null : await (await appDb()).collection('poa_api_logs')
+    .findOne({ 'response.chain': at.chain, 'response.part': { $type: 'number' } }, { sort: { created_at: -1 } })
+  const part = at.part ?? ((last?.response as { part?: number } | undefined)?.part ?? 1)
+  return runFundsCheckPart({ origin, chain: at.chain, part: part + 1, hop: 1, trigger, path })
 }
 
 async function batch(nextFrom: string | null, passDone: number, budgetMs: number, started: number): Promise<BatchResult> {

@@ -12,7 +12,7 @@ import { thresholdsFor, type SchemePlan } from './fp/limits'
 import { kycOfAccount } from './fp/kyc'
 import { FAILURE, fundNames, heldFolio, ipFor, paymentFor, setupOf, type Row } from './purchases'
 
-// Phase 3: SIPs on FinPrim's cybrillapoa (ONDC) gateway, paid from a UPI Autopay mandate. The order the console proved
+// Phase 3: SIPs on FinPrim's cybrillapoa (ONDC) gateway, paid from a UPI Autopay mandate. The order proved
 // in the sandbox (https://fintechprimitives.com/docs/api/cybrillapoa/#mf-purchase-plans):
 //   Mandate  1. POST /api/pg/mandates {mandate_type: UPI, bank_account_id, mandate_limit, provider_name: CYBRILLAPOA} → CREATED
 //            2. POST /api/pg/payments/emandate/auth {mandate_id} → token_url: the investor approves it in a UPI app
@@ -21,12 +21,16 @@ import { FAILURE, fundNames, heldFolio, ipFor, paymentFor, setupOf, type Row } f
 //               gateway: ondc} → created; FinPrim reviews it in the background → review_completed (or failed)
 //            4. OTP to the investor's own mobile, then PATCH /v2/mf_purchase_plans {id, state: confirmed, consent}
 //               (ONDC refuses consent without state) → confirmed → active
-//   Each     5. FinPrim makes a purchase per instalment (GET /v2/mf_purchases?plan=…). It is NOT paid by itself: an
-//   instalment  unpaid one fails with fp_payment_expired, and FinPrim cancels the plan after a few. So the app debits
-//               each one: POST /api/pg/payments/nach {amc_order_ids: [old_id], mandate_id}. Done whenever a SIP is
-//               opened (refreshSip) and for everyone by POST /api/admin/sips/collect (a cron later).
-//               Sandbox: POST /v2/mf_purchases {plan} makes the next instalment now; payments are simulated.
-// Saved like the console saves (src/lib/fp/store.ts), with source "app", in poa_app:
+//   Each     5. FinPrim makes a purchase per instalment (GET /v2/mf_purchases?plan=…) and debits it from the mandate
+//   instalment  by itself: the payment is created at 6 AM the day before (the bank's pre-debit notice), the debit is
+//               sent inside NPCI's hours and retried up to 3 times that day
+//               (https://docs.fintechprimitives.com/fp-cybrillapoa-gateway/upi-autopay-debits/). The app does not debit
+//               instalments: it reads FinPrim's payments (GET /api/pg/payments?amc_order_ids=…) to show them, and only
+//               offers "Pay again" (POST /api/pg/payments/nach {amc_order_ids: [old_id], mandate_id}) once a payment
+//               has FAILED, as FinPrim allows.
+//               Sandbox: POST /v2/mf_purchases {plan} makes the next instalment now; it skips FinPrim's day-before
+//               payment, so the screen can debit it by hand, and payments are simulated.
+// Saved by src/lib/fp/store.ts, with source "app", in poa_app:
 //   mandate → fp_mandates   plan → fp_purchase_plans   instalment → fp_purchases (data.plan)   debit / mandate approval → fp_payments
 //   consent OTP → otp_requests (purpose order_consent)   consent text → consents (type order_consent)   calls → poa_api_logs
 
@@ -230,49 +234,39 @@ async function ownSip(user: Row, id: string): Promise<Row> {
 const instalmentsOf = async (user: Row, id: string) =>
   (await appDb()).collection('fp_purchases').find({ user_id: user._id, 'data.plan': id }).sort({ 'data.scheduled_on': -1, created_at: -1 }).toArray()
 
-const INSTALMENT_FINAL = ['successful', 'failed', 'cancelled', 'reversed']
-const paying = new Set<string>() // instalments being debited right now, so two refreshes never debit one twice
+const paying = new Set<string>() // instalments being debited right now, so two clicks never debit one twice
 
 /**
- * Debits every unpaid instalment of an active SIP from its mandate (POST /api/pg/payments/nach).
- * Returns what went wrong, in words, for the SIP screen; one instalment failing doesn't stop the others.
+ * Whether the investor may debit this instalment themselves. FinPrim debits every instalment by itself, so only once
+ * its payment has FAILED (FinPrim's own retries are over) — or, in the sandbox, for an instalment made on the spot that
+ * FinPrim's day-before payment never covered.
  */
-async function collectInstalments(user: Row, plan: Row, only?: string): Promise<string[]> {
-  if (plan.state !== 'active' && !only) return []
-  const mandateId = Number(plan.data?.payment_source)
-  const problems: string[] = []
-  for (const p of await instalmentsOf(user, plan.fp_id)) {
-    if (only && p.fp_id !== only) continue
-    if (INSTALMENT_FINAL.includes(p.state) || typeof p.data?.old_id !== 'number' || paying.has(p.fp_id)) continue
-    if (await paymentFor(p)) continue
-    paying.add(p.fp_id)
-    try {
-      const created = await fp<Obj>('POST', '/api/pg/payments/nach', { userId: user._id, json: { amc_order_ids: [p.data.old_id], mandate_id: mandateId } })
-      await save('payments', created, 'nach-create', user)
-      if (created.id !== undefined) await save('payments', await fp('GET', `/api/pg/payments/${created.id}`, { userId: user._id }), 'fetch-after-create', user)
-    } catch (e) {
-      problems.push(`Instalment of ${p.data?.scheduled_on ?? 'today'}: ${e instanceof ApiError ? e.message : 'the debit couldn’t be started'}`)
-    } finally {
-      paying.delete(p.fp_id)
-    }
-  }
-  return problems
+function canPayByHand(p: Row, pay: Row | null) {
+  // Only an instalment still waiting for its money (pending): once FinPrim has it (submitted …) there is nothing to pay.
+  if (p.state !== 'pending' || typeof p.data?.old_id !== 'number') return false
+  const status = (pay?.data as Obj | undefined)?.status
+  return status === 'FAILED' || (!pay && isFpSandbox())
 }
 
-/** Brings the SIP, its instalments and their debits up to date with FinPrim, then debits unpaid instalments. */
+/** Brings the SIP, its instalments and FinPrim's debits of them up to date. The app never debits here. */
 async function refreshSip(user: Row, id: string, force = false): Promise<{ plan: Row; problems: string[] }> {
   let plan = await ownSip(user, id)
   if (!force && fresh(plan)) return { plan, problems: [] }
   await save('purchase-plans', await fp('GET', `/v2/mf_purchase_plans/${encodeURIComponent(id)}`, { userId: user._id }), 'fetch', user)
   await save('purchases', await fp('GET', '/v2/mf_purchases', { userId: user._id, query: { plan: id } }), 'fetch-plan-instalments', user)
-  for (const p of await instalmentsOf(user, id)) {
-    const pay = await paymentFor(p)
-    if (pay && !['SUCCESS', 'FAILED'].includes(String(pay.state))) {
-      await save('payments', await fp('GET', `/api/pg/payments/${encodeURIComponent(pay.fp_id)}`, { userId: user._id }), 'fetch', user)
+  // The payments FinPrim made for these instalments (it creates them itself, so we only learn of them by asking).
+  const oldIds = (await instalmentsOf(user, id)).map((p) => p.data?.old_id).filter((x): x is number => typeof x === 'number')
+  const problems: string[] = []
+  if (oldIds.length) {
+    try {
+      const res = await fp<{ payments?: Obj[] }>('GET', '/api/pg/payments', { userId: user._id, query: { amc_order_ids: oldIds.slice(0, 100).join(','), size: '100' } })
+      await save('payments', res.payments ?? [], 'fetch-plan-payments', user)
+    } catch {
+      problems.push('Couldn’t get the latest debit status from FinPrim. Showing the last one we know.')
     }
   }
   plan = await ownSip(user, id)
-  return { plan, problems: await collectInstalments(user, plan) }
+  return { plan, problems }
 }
 
 /** Step 4a: an OTP to the investor's own mobile, once FinPrim has reviewed the SIP. */
@@ -335,11 +329,24 @@ export async function skipSip(user: Row, id: string, from: string, to: string) {
   await refreshSip(user, id, true)
 }
 
-/** Debits one instalment now (the screen's "Pay from mandate"); normally refreshSip does this by itself. */
+/** "Pay again" on the SIP screen: debits one instalment from the mandate after FinPrim's own debit FAILED
+ *  (POST /api/pg/payments/nach). In the sandbox, also an instalment made on the spot with no payment yet. */
 export async function payInstalment(user: Row, id: string, purchaseId: string) {
-  const plan = await ownSip(user, id)
-  const problems = await collectInstalments(user, plan, purchaseId)
-  if (problems.length) throw new ApiError(409, 'debit_failed', problems[0])
+  const { plan } = await refreshSip(user, id, true)
+  const p = (await instalmentsOf(user, id)).find((x) => x.fp_id === purchaseId)
+  if (!p) throw new ApiError(404, 'instalment_not_found', 'Instalment not found')
+  if (!canPayByHand(p, await paymentFor(p))) {
+    throw new ApiError(409, 'not_payable', 'FinPrim debits this instalment from your mandate by itself. You can pay it yourself only if that debit fails.')
+  }
+  if (paying.has(p.fp_id)) throw new ApiError(409, 'debit_in_progress', 'This instalment is already being debited')
+  paying.add(p.fp_id)
+  try {
+    const created = await fp<Obj>('POST', '/api/pg/payments/nach', { userId: user._id, json: { amc_order_ids: [p.data.old_id], mandate_id: Number(plan.data?.payment_source) } })
+    await save('payments', created, 'nach-create', user)
+    if (created.id !== undefined) await save('payments', await fp('GET', `/api/pg/payments/${created.id}`, { userId: user._id }), 'fetch-after-create', user)
+  } finally {
+    paying.delete(p.fp_id)
+  }
   await refreshSip(user, id, true)
 }
 
@@ -364,23 +371,6 @@ export async function simulateInstalmentPayment(user: Row, id: string, purchaseI
   await refreshSip(user, id, true)
 }
 
-/** Every active app SIP, every user: debit unpaid instalments (POST /api/admin/sips/collect; a cron later). */
-export async function collectAllDue() {
-  const db = await appDb()
-  const plans = await db.collection('fp_purchase_plans').find({ state: 'active', user_id: { $ne: null } }).toArray()
-  let checked = 0
-  const problems: string[] = []
-  for (const p of plans) {
-    const user = await db.collection('users').findOne({ _id: p.user_id })
-    if (!user) continue
-    try { problems.push(...(await refreshSip(user, p.fp_id, true)).problems.map((x) => `${p.fp_id}: ${x}`)) } catch (e) {
-      problems.push(`${p.fp_id}: ${e instanceof Error ? e.message : 'refresh failed'}`)
-    }
-    checked++
-  }
-  return { sips_checked: checked, problems }
-}
-
 // ── What the screens show ───────────────────────────────────────────────────────────────────────────────────
 
 export type SipStep = 'checking' | 'confirm' | 'starting' | 'active' | 'completed' | 'failed' | 'cancelled'
@@ -395,13 +385,15 @@ function instalmentView(p: Row, pay: Row | null) {
   const failed = ['failed', 'reversed'].includes(p.state) || ps?.status === 'FAILED'
   const code = (d.failure_code as string) ?? (ps?.status === 'FAILED' ? (ps.failure_code as string) ?? 'payment_failed' : null)
   const step = p.state === 'successful' ? 'done' : p.state === 'cancelled' ? 'cancelled' : failed ? 'failed'
-    : ps?.status === 'SUCCESS' ? 'processing' : pay ? 'debit' : 'due'
+    : ps?.status === 'SUCCESS' || p.state !== 'pending' ? 'processing' : pay ? 'debit' : 'due'
   return {
     id: p.fp_id as string, old_id: (d.old_id as number) ?? null, step, state: p.state as string, amount: d.amount as number,
     scheduled_on: (d.scheduled_on as string) ?? null, traded_on: (d.traded_on as string) ?? null,
     units: (d.allotted_units as number) ?? null, nav: (d.purchased_price as number) ?? null,
     failure: failed ? { code, message: (code && FAILURE[code]) ?? 'This instalment didn’t go through.' } : null,
     payment: pay ? { id: pay.fp_id as string, status: (ps?.status as string) ?? 'PENDING' } : null,
+    /** "Pay again" is offered: FinPrim's own debit FAILED (or, in the sandbox, an on-the-spot instalment has none). */
+    can_pay: canPayByHand(p, pay),
   }
 }
 

@@ -1,7 +1,7 @@
 // Creates the collections, with $jsonSchema validators and indexes, in three databases:
-//   poa_user_data  the investor's details: bank_accounts, investor_profiles, email_addresses, phone_numbers, addresses, related_parties,
-//                  investment_accounts
-//   poa_app        the app: users, OTPs, consents, KYC, checks, orders, FinPrim orders and payments, logs
+//   poa_user_data  the investor's details: users, consents, lookups, pre_verifications (KYC checks), kyc_details (KYC forms),
+//                  bank_accounts, investor_profiles, email_addresses, phone_numbers, addresses, related_parties, investment_accounts
+//   poa_app        the app: OTPs, orders, FinPrim orders / payments / SIPs / mandates, logs, cron state
 //   poa_reports    FinPrim report rows (fp_report_*)
 //   node --env-file=.env.local scripts/setup-db.mjs
 //   node --env-file=.env.local scripts/setup-db.mjs --only=consents,users   only these collections (others untouched)
@@ -47,6 +47,10 @@ const collections = {
       latest_pre_verification_id: strOrNull,
       latest_kyc_form_id: strOrNull,
       default_bank_account_id: { bsonType: ['objectId', 'null'] },
+      // "Fetch my details" (/kyc/fetch): null = not offered yet, else what the user chose. Shown once.
+      lookup_offer: { enum: ['fetched', 'skipped', null] },
+      lookup_customer: { bsonType: ['object', 'null'] }, // details lookup consented at login, waiting for a name
+      lookup_bank_error: { bsonType: ['string', 'null'] },
       last_login_at: dateOrNull,
       created_at: date,
       updated_at: date,
@@ -77,7 +81,8 @@ const collections = {
   consents: {
     validator: schema(['user_id', 'type', 'text', 'version', 'accepted_at'], {
       user_id: id,
-      type: oneOf('kyc_data_consent', 'kyc_declarations', 'bank_verification', 'nominee_opt_out', 'order_consent'),
+      type: oneOf('kyc_data_consent', 'kyc_declarations', 'bank_verification', 'nominee_opt_out', 'order_consent',
+        'customer_data_lookup', 'bank_account_lookup'),
       text: str,
       version: str,
       accepted_at: date,
@@ -130,8 +135,8 @@ const collections = {
   },
 
   // 7. The user's bank accounts, one document per account. The number is stored only encrypted; verified by POA penny drop.
-  // Added in the app: the app fields (penny-drop check, default). Made on FinPrim from the
-  // console: fp_id, resource, state, data (FinPrim's object, number masked). The same account has both in one document.
+  // Added in the app: the app fields (penny-drop check, default). Once on FinPrim: fp_id, resource, state, data
+  // (FinPrim's object, number masked). The same account has both in one document.
   bank_accounts: {
     validator: schema(['account_number_last4', 'ifsc_code', 'created_at', 'updated_at'], {
       user_id: { bsonType: ['objectId', 'null'] },
@@ -173,6 +178,30 @@ const collections = {
       created_at: date,
     }),
     indexes: [[{ created_at: -1 }], [{ user_id: 1, created_at: -1 }], [{ path: 1, created_at: -1 }]],
+  },
+
+  // 8a. Cybrilla Lookup APIs (https://poa.cybrilla.com/docs/additional-apis/lookups): one row per lookup. Cybrilla allows
+  // one lookup of each type per phone number, ever, so (type, phone_number) is unique. The fetched details are kept
+  // only encrypted (data_enc, AES-256-GCM, src/lib/crypto.ts) and wiped when sign-up finishes or after 7 days.
+  lookups: {
+    validator: schema(['user_id', 'type', 'lookup_id', 'source_ref_id', 'phone_number', 'status', 'consent_at', 'created_at', 'updated_at'], {
+      user_id: id,
+      type: oneOf('customer_data', 'bank_account'),
+      lookup_id: str,
+      source_ref_id: str,
+      phone_number: { bsonType: 'string', pattern: '^[6-9][0-9]{9}$' },
+      name_sent: strOrNull,
+      status: oneOf('pending', 'successful', 'failed'),
+      data_enc: strOrNull,
+      fields_found: { bsonType: 'array', items: str },
+      consent_at: date,
+      completed_at: dateOrNull,
+      wiped_at: dateOrNull,
+      simulated: { bsonType: 'bool' }, // answered by src/lib/lookup-sandbox.ts (sandbox test numbers), not Cybrilla
+      created_at: date,
+      updated_at: date,
+    }),
+    indexes: [[{ type: 1, phone_number: 1 }, { unique: true }], [{ lookup_id: 1 }, { unique: true }], [{ user_id: 1, type: 1 }]],
   },
 
   // 8b. Where the daily fund check stands. _id = job id ("funds-sync"): chain = the pass now running, next_from = the ISIN
@@ -375,7 +404,8 @@ const collections = {
   },
 }
 
-// ── FinPrim console (src/app/admin/finprim): what each FinPrim call returned, one collection per resource ──
+// ── FinPrim objects: what FinPrim returned, one collection per resource (saved by src/lib/fp/store.ts). The ones the
+// app doesn't write (redemptions, switches, webhooks, …) were filled by the FinPrim console, removed on 22 Dec 2026. ──
 // https://fintechprimitives.com/docs/api/cybrillapoa/ — `data` holds FinPrim's full object, `state` its status.
 const FP_COLLECTIONS = ['fp_partners', 'investor_profiles', 'addresses', 'phone_numbers',
   'email_addresses', 'related_parties', 'investment_accounts', 'fp_purchases', 'fp_redemptions', 'fp_switches',
@@ -407,14 +437,14 @@ referenceCollections.fp_funds = {
 }
 
 // poa_user_data: the investor's details, named without the fp_ prefix. FinPrim bank accounts are in bank_accounts
-// (above), merged with the app's. users and kyc_details stay in poa_app.
+// (above), merged with the app's. The user, their consents, lookups and KYC are here too.
 const userCollections = {}
-for (const name of ['bank_accounts', 'investor_profiles', 'email_addresses', 'phone_numbers', 'addresses', 'related_parties', 'investment_accounts']) {
+for (const name of ['users', 'consents', 'lookups', 'pre_verifications', 'kyc_details', 'bank_accounts', 'investor_profiles', 'email_addresses', 'phone_numbers', 'addresses', 'related_parties', 'investment_accounts']) {
   userCollections[name] = collections[name]
   delete collections[name]
 }
 
-// ── FinPrim reports (console → Reports tab), in their own database `poa_reports`: one collection per report ──
+// ── FinPrim reports (Admin → Reports), in their own database `poa_reports`: one collection per report ──
 // https://fintechprimitives.com/docs/api/cybrillapoa/#other-reports. Columns and types as FinPrim returns them; keep
 // these in step with the report() entries in src/lib/fp/catalog.ts. Saved by src/lib/fp/reports.ts.
 const REPORT_COLUMNS = {

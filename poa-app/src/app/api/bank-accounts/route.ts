@@ -7,7 +7,8 @@ import { ApiError, body, clientIp, handle, ok } from '@/lib/http'
 import { bankSupport } from '@/lib/references'
 import { requireUser } from '@/lib/session'
 
-// Bank account, typed in by the user after KYC is verified, then verified by POA penny drop.
+// Bank account, typed in (or pre-filled by "Fetch my details") right after the PAN details, then verified by POA
+// penny drop. The KYC check runs at the same time; its result is shown after this step.
 // POA has no "set up payment method" API: the mode chosen here (NETBANKING / UPI) is a preference used when the
 // order is placed (/select → /init). Mandates (UPI Autopay / eNACH) are created during the first SIP order.
 const Body = z.object({
@@ -22,8 +23,9 @@ const Body = z.object({
 /** POST — save the account and start verification: POST /poa/pre_verifications */
 export const POST = handle(async (req: Request) => {
   const user = await requireUser()
-  if (user.kyc_status !== 'VERIFIED') {
-    throw new ApiError(409, 'kyc_not_verified', 'Complete KYC before adding a bank account')
+  // POA checks the account against the PAN and name, so those come first (/kyc → POST /api/kyc/start).
+  if (!user.pan || !user.name) {
+    throw new ApiError(409, 'pan_needed', 'Enter your PAN details before adding a bank account')
   }
   const input = await body(req, Body)
   const db = await userDataDb()
@@ -42,7 +44,8 @@ export const POST = handle(async (req: Request) => {
     user_id: user._id,
     account_number_encrypted: encrypt(input.account_number), account_number_last4: last4,
     ifsc_code: input.ifsc_code, account_type: input.account_type, ...support,
-    preferred_payment_mode: input.preferred_payment_mode ?? null,
+    // Asked on "About you" (/about); the bank screen no longer asks it.
+    preferred_payment_mode: input.preferred_payment_mode ?? (user.about?.preferred_payment_mode as string | undefined) ?? null,
     verification_status: 'pending', verification_code: null, verification_reason: null,
     pre_verification_id: null, proof_file_id: null, is_default: false, verified_at: null,
     updated_at: now,

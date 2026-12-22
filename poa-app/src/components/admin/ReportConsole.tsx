@@ -2,14 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { api, errorText } from '@/lib/client'
-import { fieldsFor, resourceByKey } from '@/lib/fp/catalog'
-import { areaOf } from '@/lib/fp/nav'
+import { docLink, fieldsFor, resourceByKey } from '@/lib/fp/catalog'
 import { validate, type FieldErrors } from '@/lib/fp/validate'
-import { useConsole } from './ConsoleShell'
 import { DataTable } from './DataTable'
 import { FieldForm, toBody, type Values } from './FieldForm'
 import { JsonPanel, type CallResult } from './JsonPanel'
-import { OpHead } from './ResourceConsole'
 
 // One FinPrim "Other Reports" report: filters → Run → the rows FinPrim returned. Every run's rows are saved in the
 // report's own collection (fp_report_<name>, one document per row); "Saved runs" reloads any earlier run from there.
@@ -28,7 +25,6 @@ const when = (s: string) => new Date(s).toLocaleString('en-IN', { day: 'numeric'
 export default function ReportConsole({ resourceKey }: { resourceKey: string }) {
   const resource = resourceByKey(resourceKey)
   const op = resource?.ops.find((o) => o.kind === 'report')
-  const { user } = useConsole()
   const fields = useMemo(() => (resource && op ? fieldsFor(resource, op) : []), [resource, op])
   const [values, setValues] = useState<Values>({})
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
@@ -43,7 +39,7 @@ export default function ReportConsole({ resourceKey }: { resourceKey: string }) 
 
   useEffect(() => {
     let alive = true
-    api<Saved>(`/api/admin/fp/${resourceKey}/saved${pick ? `?run_id=${encodeURIComponent(pick)}` : ''}`)
+    api<Saved>(`/api/admin/reports/${resourceKey}${pick ? `?run_id=${encodeURIComponent(pick)}` : ''}`)
       .then((d) => { if (alive) setSaved(d) }, (e) => { if (alive) setError(errorText(e)) })
     return () => { alive = false }
   }, [resourceKey, pick, version])
@@ -59,7 +55,7 @@ export default function ReportConsole({ resourceKey }: { resourceKey: string }) 
     if (Object.keys(errs).length) { setError('Fix the fields marked in red, then run again.'); return }
     setBusy(true); setError(''); setInfo(''); setLast(null)
     try {
-      const r = await api<RunResult>(`/api/admin/fp/${resourceKey}/${op!.key}`, { json: { body: toBody(fields, values), user_id: user?.id } })
+      const r = await api<RunResult>(`/api/admin/reports/${resourceKey}`, { json: { body: toBody(fields, values) } })
       setLast(r)
       if (r.status >= 400) {
         const msg = (r.response as { error?: { message?: string }; errors?: unknown } | null)?.error?.message
@@ -91,14 +87,19 @@ export default function ReportConsole({ resourceKey }: { resourceKey: string }) 
   return (
     <div className="fpc-body">
       <div className="fpc-title">
-        <span className="fpc-crumb">{areaOf(resource.key)?.label ?? resource.group}</span>
+        <span className="fpc-crumb">{resource.group}</span>
         <h1>{resource.label}</h1>
         {resource.note && <p className="dim">{resource.note}</p>}
       </div>
 
       <form className="fpc-op" onSubmit={submit}>
-        <OpHead op={op} />
-        <FieldForm fields={fields} values={values} refs={{}} errors={fieldErrors} expandAll
+        <div className="fpc-op-head">
+          <span className={`fpc-method ${op.method.toLowerCase()}`}>{op.method}</span>
+          <code>{op.path || 'built by this app'}</code>
+          <span className="spacer" />
+          {op.path && <a className="fpc-link" href={docLink(op)} target="_blank" rel="noreferrer">Docs ↗</a>}
+        </div>
+        <FieldForm fields={fields} values={values} errors={fieldErrors}
           onChange={(k, v) => { setValues((s) => ({ ...s, [k]: v })); setFieldErrors((x) => { if (!x[k]) return x; const n = { ...x }; delete n[k]; return n }) }} />
         {info && <div className="note">{info}</div>}
         {error && <div className="note error">{error}</div>}

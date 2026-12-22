@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { appDb } from '@/lib/db'
+import { userDataDb } from '@/lib/db'
 import { ApiError, body, clientIp, handle, ok } from '@/lib/http'
 import { recordConsent } from '@/lib/consents'
 import { decide, kycCallbackUrls, kycFormView, saveKycForm, type PoaKycForm, type PoaPreVerification } from '@/lib/kyc'
@@ -14,14 +14,13 @@ import { requireUser } from '@/lib/session'
 export const POST = handle(async () => {
   const user = await requireUser()
   if (!user.latest_pre_verification_id) throw new ApiError(409, 'kyc_not_started', 'Start KYC first: POST /api/kyc/start')
-  const db = await appDb()
-  const check = await db.collection('pre_verifications').findOne({ pre_verification_id: user.latest_pre_verification_id })
+  const check = await (await userDataDb()).collection('pre_verifications').findOne({ pre_verification_id: user.latest_pre_verification_id })
   const result = check ? decide(check.poa_object as PoaPreVerification) : null
   if (result?.next !== 'kyc_form') {
     throw new ApiError(409, 'kyc_form_not_needed', `KYC form is not needed right now (next: ${result?.next ?? 'check KYC status'})`)
   }
   const existing = user.latest_kyc_form_id
-    ? await (await appDb()).collection('kyc_details').findOne({ kyc_form_id: user.latest_kyc_form_id, status: { $nin: ['failed', 'expired'] } })
+    ? await (await userDataDb()).collection('kyc_details').findOne({ kyc_form_id: user.latest_kyc_form_id, status: { $nin: ['failed', 'expired'] } })
     : null
   if (existing) throw new ApiError(409, 'kyc_form_exists', 'A KYC form is already in progress: GET /api/kyc/form')
 
@@ -102,7 +101,7 @@ export const PATCH = handle(async (req: Request) => {
   const form = await poa<PoaKycForm>('PATCH', '/poa/kyc_forms', { userId: user._id, json: payload })
   await saveKycForm(user, form, fields)
   if (fields.email_address) {
-    await (await appDb()).collection('users').updateOne({ _id: user._id }, { $set: { email: fields.email_address, updated_at: new Date() } })
+    await (await userDataDb()).collection('users').updateOne({ _id: user._id }, { $set: { email: fields.email_address, updated_at: new Date() } })
   }
   return ok(kycFormView(form))
 })

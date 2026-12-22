@@ -1,6 +1,6 @@
 import { ObjectId, type WithId, type Document } from 'mongodb'
 import { decrypt } from './crypto'
-import { appDb, userDataDb } from './db'
+import { userDataDb } from './db'
 import { ApiError } from './http'
 import { savePreVerification, type PoaPreVerification } from './kyc'
 import { poa } from './poa'
@@ -55,7 +55,7 @@ export async function refreshBankCheck(user: WithId<Document>, account: WithId<D
     },
   }, { returnDocument: 'after' })
   if (verified) {
-    await (await appDb()).collection('users').updateOne({ _id: user._id }, {
+    await (await userDataDb()).collection('users').updateOne({ _id: user._id }, {
       $set: {
         ...(makeDefault ? { default_bank_account_id: account._id } : {}),
         updated_at: now,

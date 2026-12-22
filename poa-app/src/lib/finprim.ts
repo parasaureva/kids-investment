@@ -34,8 +34,8 @@ export type RateLimit = { perSecond: number | null; perMinute: number | null; le
 export type FpResult = { status: number; data: unknown; ms: number; url: string; rateLimit: RateLimit }
 
 /**
- * Calls FinPrim and returns the raw status + body (never throws for FinPrim's own 4xx/5xx, so the
- * console can show them). Network / login failures throw ApiError.
+ * Calls FinPrim and returns the raw status + body (never throws for FinPrim's own 4xx/5xx, so a
+ * caller can show them, e.g. Admin → Reports). Network / login failures throw ApiError.
  */
 export async function fpRaw(method: string, path: string,
   opts: { json?: unknown; form?: FormData; query?: Record<string, string>; userId?: ObjectId | null; logOnly?: (status: number) => boolean } = {}): Promise<FpResult> {
@@ -80,7 +80,7 @@ export async function fpRaw(method: string, path: string,
   return { status, data, ms, url: url.replace(base(), ''), rateLimit }
 }
 
-/** Same as fpRaw but throws on non-2xx, with FinPrim's message. For app code (not the console). */
+/** Same as fpRaw but throws on non-2xx, with FinPrim's message. For app code. */
 export async function fp<T = unknown>(method: string, path: string, opts: Parameters<typeof fpRaw>[2] = {}): Promise<T> {
   const r = await fpRaw(method, path, opts)
   if (r.status >= 200 && r.status < 300) return r.data as T

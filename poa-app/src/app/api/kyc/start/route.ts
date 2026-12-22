@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { appDb } from '@/lib/db'
+import { userDataDb } from '@/lib/db'
 import { ApiError, body, clientIp, handle, ok } from '@/lib/http'
 import { recordConsent } from '@/lib/consents'
 import { advanceStage, startKycCheck } from '@/lib/kyc'
@@ -22,17 +22,16 @@ export const POST = handle(async (req: Request) => {
   if (user.kyc_status === 'VERIFIED' && user.pan && user.pan !== input.pan) {
     throw new ApiError(409, 'kyc_already_verified', 'KYC is already verified with another PAN')
   }
-  const db = await appDb()
-  const taken = await db.collection('users').findOne({ pan: input.pan, _id: { $ne: user._id } })
+  const taken = await (await userDataDb()).collection('users').findOne({ pan: input.pan, _id: { $ne: user._id } })
   if (taken) throw new ApiError(409, 'pan_in_use', 'This PAN is linked to another mobile number')
 
   await recordConsent(user._id, 'kyc_data_consent', clientIp(req))
   // Starting over after a failed / expired KYC form: forget that form so a new one can be created.
   const lastForm = user.latest_kyc_form_id
-    ? await db.collection('kyc_details').findOne({ kyc_form_id: user.latest_kyc_form_id }, { projection: { status: 1 } })
+    ? await (await userDataDb()).collection('kyc_details').findOne({ kyc_form_id: user.latest_kyc_form_id }, { projection: { status: 1 } })
     : null
   const dropForm = lastForm && ['failed', 'expired'].includes(lastForm.status)
-  const updated = await db.collection('users').findOneAndUpdate(
+  const updated = await (await userDataDb()).collection('users').findOneAndUpdate(
     { _id: user._id },
     {
       ...(dropForm ? { $unset: { latest_kyc_form_id: '' } } : {}),

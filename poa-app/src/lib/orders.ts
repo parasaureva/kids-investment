@@ -190,8 +190,7 @@ export async function sendSelect(orderId: ObjectId) {
 export async function sendInit(orderId: ObjectId) {
   const { order, item, fulfillment, payment, forms } = await load(orderId)
   await guarded(order, 'READY_TO_INIT', async () => assertConnected())
-  const db = await appDb()
-  const user = await db.collection('users').findOne({ _id: order.user_id })
+  const user = await (await userDataDb()).collection('users').findOne({ _id: order.user_id })
   if (!user) throw new ApiError(404, 'user_not_found', 'User not found')
   const bank = await defaultBank(user)
   const cat = await catalogLumpsum(item.isin)
@@ -224,7 +223,7 @@ export async function sendNewPayment(orderId: ObjectId, mode?: PayChoice) {
   assertConnected()
   const { order, item, payment } = await load(orderId)
   if (order.status !== 'ACCEPTED' || payment.status === 'PAID') throw new ApiError(409, 'cannot_retry', 'This order has nothing to pay')
-  const user = (await (await appDb()).collection('users').findOne({ _id: order.user_id }))!
+  const user = (await (await userDataDb()).collection('users').findOne({ _id: order.user_id }))!
   const bank = await defaultBank(user)
   const chosen = mode ?? payment.mode
   await send('update', order.transaction_id, newPaymentMessage(order.poa_order_id, item.selected.value, sourceBank(user, bank), chosen), { orderId })

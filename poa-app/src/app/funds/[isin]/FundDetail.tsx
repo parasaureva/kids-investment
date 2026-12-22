@@ -47,7 +47,7 @@ function rule(t: Threshold) {
 // "Invest" checks the onboarding stage: not READY → KYC flow; READY → /invest/[isin].
 export default function FundDetail({ isin }: { isin: string }) {
   const router = useRouter()
-  const { me } = useMe({ required: false })
+  const { me, loading: meLoading } = useMe({ required: false })
   const [fund, setFund] = useState<Fund | null>(null)
   const [error, setError] = useState('')
 
@@ -56,6 +56,7 @@ export default function FundDetail({ isin }: { isin: string }) {
   }, [isin])
 
   function invest(mode: 'once' | 'sip' = 'once') {
+    if (meLoading) return // still finding out who is logged in; don't send a signed-in user to /login
     if (!me) return router.push('/login')
     if (!me.can_invest) return router.push(onboardingPath(me))
     router.push(mode === 'sip' ? `/invest/${isin}?mode=sip` : `/invest/${isin}`)

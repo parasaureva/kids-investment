@@ -1,5 +1,5 @@
 import type { ObjectId, WithId, Document } from 'mongodb'
-import { appDb } from './db'
+import { userDataDb } from './db'
 import { env } from './env'
 import { ApiError } from './http'
 import { mask, poa } from './poa'
@@ -40,7 +40,7 @@ const checkOf = (c?: Check | null) => (c ? { status: c.status ?? null, code: c.c
 /** Saves/updates a POA pre-verification in `pre_verifications` (PAN, account numbers masked in poa_object). */
 export async function savePreVerification(userId: ObjectId, purpose: 'kyc' | 'bank', pv: PoaPreVerification, bankAccountId: ObjectId | null = null) {
   const now = new Date()
-  await (await appDb()).collection('pre_verifications').updateOne(
+  await (await userDataDb()).collection('pre_verifications').updateOne(
     { pre_verification_id: pv.id },
     {
       $set: {
@@ -111,7 +111,7 @@ export async function startKycCheck(user: WithId<Document>) {
     },
   })
   await savePreVerification(user._id, 'kyc', pv)
-  await (await appDb()).collection('users').updateOne({ _id: user._id }, {
+  await (await userDataDb()).collection('users').updateOne({ _id: user._id }, {
     $set: { latest_pre_verification_id: pv.id, kyc_status: 'CHECKING', updated_at: new Date() },
   })
   return pv
@@ -128,7 +128,7 @@ export async function refreshKycCheck(user: WithId<Document>) {
   }
   if (result.next === 'kyc_done') set.onboarding_stage = advanceStage(user.onboarding_stage, 'KYC_VERIFIED')
   if (result.next === 'wait_for_kra') set.onboarding_stage = advanceStage(user.onboarding_stage, 'KYC_SUBMITTED')
-  await (await appDb()).collection('users').updateOne({ _id: user._id }, { $set: set })
+  await (await userDataDb()).collection('users').updateOne({ _id: user._id }, { $set: set })
   return { pre_verification: { id: pv.id, status: pv.status, readiness: checkOf(pv.readiness) }, ...result }
 }
 
@@ -140,8 +140,7 @@ export const kycCallbackUrls = () => ({
 /** Saves the POA kyc_form into `kyc_details` and moves the user on when it is submitted. */
 export async function saveKycForm(user: WithId<Document>, form: PoaKycForm, sentFields?: Record<string, unknown>) {
   const now = new Date()
-  const db = await appDb()
-  await db.collection('kyc_details').updateOne(
+  await (await userDataDb()).collection('kyc_details').updateOne(
     { kyc_form_id: form.id },
     {
       $set: {
@@ -167,7 +166,7 @@ export async function saveKycForm(user: WithId<Document>, form: PoaKycForm, sent
   } else {
     set.kyc_status = 'FORM_IN_PROGRESS'
   }
-  await db.collection('users').updateOne({ _id: user._id }, { $set: set })
+  await (await userDataDb()).collection('users').updateOne({ _id: user._id }, { $set: set })
 }
 
 /** Public view of a kyc_details row: what the app needs to show the next screen. */

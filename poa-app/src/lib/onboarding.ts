@@ -1,5 +1,5 @@
 import type { Document, ObjectId, WithId } from 'mongodb'
-import { appDb, userDataDb } from './db'
+import { userDataDb } from './db'
 import { decrypt } from './crypto'
 import { fp } from './finprim'
 import { ApiError } from './http'
@@ -7,9 +7,10 @@ import { recordConsent } from './consents'
 import { resourceByKey } from './fp/catalog'
 import { objectsIn, saveObjects } from './fp/store'
 import { proofTypes } from './fp/folio'
+import { lookupPrefill, wipeLookupData } from './lookups'
 
-// Phase 1: after KYC and the bank check, set the investor up on FinPrim (the same calls the console makes), so
-// orders can be placed. Every FinPrim object is saved the way the console saves it (src/lib/fp/store.ts):
+// Phase 1: after KYC and the bank check, set the investor up on FinPrim, so orders can be placed. Every FinPrim
+// object is saved by src/lib/fp/store.ts:
 //   investor profile   POST /v2/investor_profiles      → poa_user_data.investor_profiles  { fp_id, user_id, data }
 //   phone number       POST /v2/phone_numbers          → poa_user_data.phone_numbers
 //   email address      POST /v2/email_addresses        → poa_user_data.email_addresses
@@ -26,11 +27,11 @@ type Row = WithId<Document>
 
 const res = (key: string) => {
   const r = resourceByKey(key)
-  if (!r) throw new Error(`No console resource ${key}`)
+  if (!r) throw new Error(`No FinPrim resource ${key}`)
   return r
 }
 
-/** Saves FinPrim's answer like the console does and returns the saved FinPrim object. */
+/** Saves FinPrim's answer (src/lib/fp/store.ts) and returns the saved FinPrim object. */
 async function save(key: string, data: unknown, userId: ObjectId) {
   const objects = objectsIn(data)
   await saveObjects(res(key), objects, 'create', userId, 'app')
@@ -40,7 +41,7 @@ async function save(key: string, data: unknown, userId: ObjectId) {
 /** The user's records on FinPrim so far (each one the latest saved). */
 export async function records(user: Row) {
   const ud = await userDataDb()
-  // A profile made for this user in the console is reused: by user_id, or by PAN if it was saved without one.
+  // A profile already made for this user (e.g. by the old FinPrim console) is reused: by user_id, or by PAN if it was saved without one.
   let profile = await ud.collection('investor_profiles').findOne({ user_id: user._id }, { sort: { updated_at: -1 } })
   if (!profile && user.pan) {
     profile = await ud.collection('investor_profiles').findOne({ 'data.pan': user.pan, user_id: null }, { sort: { updated_at: -1 } })
@@ -54,7 +55,7 @@ export async function records(user: Row) {
     pid ? ud.collection('bank_accounts').findOne({ 'data.profile': pid, fp_id: { $exists: true } }, { sort: { updated_at: -1 } }) : null,
     of('investment_accounts', 'data.primary_investor'),
     user.default_bank_account_id ? ud.collection('bank_accounts').findOne({ _id: user.default_bank_account_id, user_id: user._id }) : null,
-    (await appDb()).collection('consents').findOne({ user_id: user._id, type: 'nominee_opt_out' }),
+    (await userDataDb()).collection('consents').findOne({ user_id: user._id, type: 'nominee_opt_out' }),
   ])
   return { profile, phone, email, address, nominee, fpBank, account, appBank, optOut }
 }
@@ -83,7 +84,7 @@ const PEP: Record<string, string> = { no_exposure: 'not_applicable', pep: 'pep_e
  */
 export async function prefill(user: Row) {
   // The form the user actually finished: a submitted one first, else the latest with answers (skips empty / failed ones).
-  const forms = await (await appDb()).collection('kyc_details').find({ user_id: user._id }).sort({ created_at: -1 }).toArray()
+  const forms = await (await userDataDb()).collection('kyc_details').find({ user_id: user._id }).sort({ created_at: -1 }).toArray()
   const kyc = forms.find((f) => f.status === 'submitted') ?? forms.find((f) => f.form && Object.keys(f.form).length) ?? null
   const answers: Record<string, unknown> = { ...(kyc?.poa_object ?? {}), ...(kyc?.form ?? {}) }
   const text = (k: string) => (typeof answers[k] === 'string' && answers[k] ? answers[k] as string : null)
@@ -96,10 +97,22 @@ export async function prefill(user: Row) {
     gender: text('gender'), occupation, income_slab: text('income_slab'), pep_details: pep,
     country_of_birth: text('country_of_birth'), place_of_birth: text('place_of_birth'),
   }
+  // "Fetch my details" (consent boxes on /login) fills what KYC didn't answer. Those stay questions on the screen (only KYC answers
+  // become a summary), so the user checks and can change them; `from_lookup` lists them for the screen's note.
+  const looked = await lookupPrefill(user)
+  const fromLookup = {
+    gender: values.gender ? null : looked.details?.gender ?? null,
+    occupation: values.occupation ? null : looked.details?.occupation ?? null,
+    income_slab: values.income_slab ? null : looked.details?.income_slab ?? null,
+  }
+  const email = user.email ?? text('email_address')
   return {
     name: user.name ?? null, pan: user.pan ? `${user.pan.slice(0, 3)}XX****${user.pan.slice(-1)}` : null, date_of_birth: user.date_of_birth ?? null,
-    email: user.email ?? text('email_address'), phone: user.phone as string,
+    email: email ?? looked.details?.email ?? null, phone: user.phone as string,
     ...values,
+    gender: values.gender ?? fromLookup.gender, occupation: values.occupation ?? fromLookup.occupation, income_slab: values.income_slab ?? fromLookup.income_slab,
+    address: looked.address ?? null,
+    from_lookup: [...Object.entries(fromLookup).filter(([, v]) => v).map(([k]) => k), ...(!email && looked.details?.email ? ['email'] : [])],
     other_tax_residencies: taxes,
     /** Whether the KYC form answered the tax question (false = India only). */
     tax_answered: typeof answers.tax_residency_other_than_india === 'boolean',
@@ -162,7 +175,7 @@ export async function createProfile(user: Row, d: Details, ip: string | null) {
   }
   if (!r.email) {
     await save('email-addresses', await fp('POST', '/v2/email_addresses', { userId: uid, json: { profile, email: d.email, belongs_to: d.email_belongs_to } }), uid)
-    if (!user.email) await (await appDb()).collection('users').updateOne({ _id: uid }, { $set: { email: d.email, updated_at: new Date() } })
+    if (!user.email) await (await userDataDb()).collection('users').updateOne({ _id: uid }, { $set: { email: d.email, updated_at: new Date() } })
   }
 }
 
@@ -287,7 +300,9 @@ export async function finish(user: Row, visibility: Visibility = 'show_all_nomin
   await save('investment-accounts', await fp('POST', '/v2/mf_investment_accounts', {
     userId: uid, json: { primary_investor: profile, holding_pattern: 'single', folio_defaults: folio },
   }), uid)
-  await (await appDb()).collection('users').updateOne({ _id: uid }, { $set: { onboarding_stage: 'READY', updated_at: new Date() } })
+  await (await userDataDb()).collection('users').updateOne({ _id: uid }, { $set: { onboarding_stage: 'READY', updated_at: new Date() } })
+  // Sign-up is done: the details fetched by "Fetch my details" have been used, so they are deleted (lookups.data_enc).
+  await wipeLookupData(uid)
 }
 
 /** Everything the onboarding screen shows: the next step, what's done, and values to pre-fill. */
@@ -296,6 +311,8 @@ export async function onboardingView(user: Row) {
   const d = (x: Row | null) => (x ? x.data as Record<string, unknown> : null)
   return {
     next: nextOf(user, r),
+    /** "About you" (/about) answered: the details and address steps are made from it (POST /api/onboarding/prepare). */
+    has_about: Boolean(user.about),
     done: {
       profile: d(r.profile) && {
         id: r.profile!.fp_id, name: d(r.profile)!.name, occupation: d(r.profile)!.occupation, country_of_birth: d(r.profile)!.country_of_birth,
@@ -324,6 +341,6 @@ export async function onboardingView(user: Row) {
 export async function syncReady(user: Row): Promise<Row> {
   if (user.onboarding_stage !== 'READY') return user
   if ((await records(user)).account) return user
-  const users = (await appDb()).collection('users')
+  const users = (await userDataDb()).collection('users')
   return (await users.findOneAndUpdate({ _id: user._id }, { $set: { onboarding_stage: 'KYC_VERIFIED', updated_at: new Date() } }, { returnDocument: 'after' }))!
 }

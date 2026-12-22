@@ -49,8 +49,12 @@ export default function VerifyOtp() {
     setBusy(true)
     setError('')
     try {
-      await api<{ user: Me }>('/api/auth/otp/verify', { json: { phone, otp: value } })
+      const consents = JSON.parse(sessionStorage.getItem('login_consents') ?? '{}') as { customer?: boolean; bank?: boolean }
+      await api<{ user: Me }>('/api/auth/otp/verify', {
+        json: { phone, otp: value, customer_consent: Boolean(consents.customer), bank_consent: Boolean(consents.bank) },
+      })
       sessionStorage.removeItem('login_phone')
+      sessionStorage.removeItem('login_consents')
       router.replace('/funds') // everyone lands on the fund list; KYC / bank are asked for only when they tap Invest
     } catch (e) {
       setError(errorText(e))

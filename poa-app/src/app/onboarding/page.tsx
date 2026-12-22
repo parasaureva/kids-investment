@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { api, errorText, fieldErrors, onboardingPath, useMe } from '@/lib/client'
-import { Button, Check, ChoiceChips, Loading, Note, Screen, SelectField, Steps, TextField, type Option } from '@/components/ui'
+import { Button, Check, ChoiceChips, Loading, Note, Screen, SelectField, Spinner, Steps, TextField, type Option } from '@/components/ui'
+import { GENDER, INCOME, OCCUPATION, PEP, RELATIONSHIP, WEALTH, opts } from '@/lib/options'
 
 // After KYC and the bank check: set the investor up on FinPrim, one screen per step.
 //   details  POST /api/onboarding/details  → FinPrim investor profile + phone + email
@@ -17,6 +18,7 @@ import { Button, Check, ChoiceChips, Loading, Note, Screen, SelectField, Steps, 
 type Step = 'kyc' | 'bank' | 'details' | 'address' | 'nominee' | 'finish' | 'done'
 type View = {
   next: Step
+  has_about: boolean
   done: {
     profile: { id: string; name: string; occupation: string; country_of_birth: string | null; tax_countries: string[] } | null
     phone: { id: string; number: string; belongs_to: string | null } | null
@@ -33,26 +35,11 @@ type View = {
     gender: string | null; occupation: string | null; income_slab: string | null; pep_details: string | null
     country_of_birth: string | null; place_of_birth: string | null
     other_tax_residencies: { country: string; taxid_number: string }[]; tax_answered: boolean; from_kyc: string[]
+    /** Fetched by "Fetch my details" (consent boxes on /login): still asked, but filled in. */
+    address: { line1: string; line2: string; line3: string; postal_code: string | null } | null; from_lookup: string[]
   }
 }
 
-const opts = (pairs: [string, string][]): Option[] => pairs.map(([value, label]) => ({ value, label }))
-// FinPrim's values (Create an Investor Profile).
-const GENDER = opts([['male', 'Male'], ['female', 'Female'], ['transgender', 'Transgender']])
-const OCCUPATION = opts([['private_sector_service', 'Private sector'], ['public_sector_service', 'Public sector'], ['government_service', 'Government'],
-  ['business', 'Business'], ['professional', 'Professional'], ['service', 'Service'], ['doctor', 'Doctor'], ['agriculture', 'Agriculture'],
-  ['retired', 'Retired'], ['house_wife', 'Homemaker'], ['student', 'Student'], ['forex_dealer', 'Forex dealer'], ['others', 'Other']])
-const INCOME = opts([['upto_1lakh', 'Up to ₹1 lakh'], ['above_1lakh_upto_5lakh', '₹1–5 lakh'], ['above_5lakh_upto_10lakh', '₹5–10 lakh'],
-  ['above_10lakh_upto_25lakh', '₹10–25 lakh'], ['above_25lakh_upto_1cr', '₹25 lakh–1 crore'], ['above_1cr', 'Above ₹1 crore']])
-const PEP = opts([['not_applicable', 'Not politically exposed'], ['pep_exposed', 'I am politically exposed'], ['pep_related', 'Related to a politically exposed person']])
-const WEALTH = opts([['salary', 'Salary'], ['business', 'Business'], ['gift', 'Gift'], ['ancestral_property', 'Ancestral property'],
-  ['rental_income', 'Rent'], ['prize_money', 'Prize money'], ['royalty', 'Royalty'], ['others', 'Other']])
-// FinPrim's values (Create a Related Party).
-const RELATIONSHIP = opts([['spouse', 'Spouse'], ['son', 'Son'], ['daughter', 'Daughter'], ['father', 'Father'], ['mother', 'Mother'],
-  ['brother', 'Brother'], ['sister', 'Sister'], ['grand_son', 'Grandson'], ['grand_daughter', 'Granddaughter'], ['grand_father', 'Grandfather'],
-  ['grand_mother', 'Grandmother'], ['father_in_law', 'Father-in-law'], ['mother_in_law', 'Mother-in-law'], ['son_in_law', 'Son-in-law'],
-  ['daughter_in_law', 'Daughter-in-law'], ['brother_in_law', 'Brother-in-law'], ['sister_in_law', 'Sister-in-law'], ['uncle', 'Uncle'],
-  ['aunt', 'Aunt'], ['nephew', 'Nephew'], ['niece', 'Niece'], ['court_appointed_legal_guardian', 'Court-appointed guardian'], ['others', 'Other']])
 const label = (options: Option[], v: string | null | undefined) => options.find((o) => o.value === v)?.label ?? v ?? ''
 // What statements show about the nominee (folio_defaults.nominations_info_visibility).
 const VISIBILITY = opts([['show_all_nominee_names', 'All nominee names'], ['show_nomination_status', 'Only that I have a nominee']])
@@ -89,23 +76,43 @@ export default function OnboardingPage() {
     if (me && view && (view.next === 'kyc' || view.next === 'bank')) router.replace(view.next === 'bank' ? '/bank' : onboardingPath(me))
   }, [me, view, router])
 
-  async function post(step: string, json: unknown) {
-    const v = await api<View>(`/api/onboarding/${step}`, { json })
+  /** Posts a step; `then` posts the next one straight after when it is due (nominee → create the account). */
+  async function post(step: string, json: unknown, then?: [string, unknown]) {
+    let v = await api<View>(`/api/onboarding/${step}`, { json })
+    if (then && v.next === then[0]) {
+      try { v = await api<View>(`/api/onboarding/${then[0]}`, { json: then[1] }) } catch (e) { setView(v); throw e }
+    }
     setView(v)
     if (v.next === 'done') reload()
     window.scrollTo(0, 0)
   }
 
+  // "About you" (/about) has the answers for the details and address steps: make them without a screen.
+  const auto = Boolean(view?.has_about && (view.next === 'details' || view.next === 'address'))
+  const [prepare, setPrepare] = useState<{ tried: boolean; busy: boolean; error: string }>({ tried: false, busy: false, error: '' })
+  useEffect(() => {
+    if (!auto || prepare.tried) return
+    void Promise.resolve().then(async () => {
+      setPrepare({ tried: true, busy: true, error: '' })
+      try { await post('prepare', {}); setPrepare({ tried: true, busy: false, error: '' }) } catch (e) { setPrepare({ tried: true, busy: false, error: errorText(e) }) }
+    })
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- post is a plain function; run once when due.
+  }, [auto, prepare.tried])
+
   if (!me || ((!view || !countries) && !error)) return <Loading />
   if (!view || !countries) return <Screen roomy back="/funds" title="Investor details"><Note kind="error">{error}</Note></Screen>
 
   const i = STEPS.indexOf(view.next)
+  const preparing = auto && (!prepare.tried || prepare.busy)
   return (
     <Screen roomy back="/funds" title={TITLE[view.next] ?? 'Investor details'}>
-      {i >= 0 && <Steps total={STEPS.length} current={i + 1} />}
+      {/* With About you answered, the nominee is page 2 of 2 (page 1 is /about); otherwise the older four steps. */}
+      {view.has_about ? (view.next === 'nominee' && <Steps total={2} current={2} />) : (i >= 0 && <Steps total={STEPS.length} current={i + 1} />)}
+      {preparing && <div className="center"><Spinner /><h2>Setting up your investor account…</h2></div>}
+      {auto && prepare.error && <Note kind="error">{prepare.error}</Note>}
       {/* Keyed on the pre-fill so the form starts again from new KYC data (Next can keep a page's state between visits). */}
-      {view.next === 'details' && <DetailsStep key={JSON.stringify(view.prefill)} view={view} post={post} countries={countries} />}
-      {view.next === 'address' && <AddressStep post={post} />}
+      {view.next === 'details' && !preparing && <DetailsStep key={JSON.stringify(view.prefill)} view={view} post={post} countries={countries} />}
+      {view.next === 'address' && !preparing && <AddressStep post={post} fetched={view.prefill.address} />}
       {view.next === 'nominee' && <NomineeStep post={post} />}
       {view.next === 'finish' && <FinishStep view={view} post={post} countries={countries} />}
       {view.next === 'done' && (
@@ -119,7 +126,7 @@ export default function OnboardingPage() {
   )
 }
 
-type Post = (step: string, json: unknown) => Promise<void>
+type Post = (step: string, json: unknown, then?: [string, unknown]) => Promise<void>
 
 /** Shared submit state: busy flag, general error and field errors. */
 function useSubmit() {
@@ -197,6 +204,7 @@ function DetailsStep({ view, post, countries }: { view: View; post: Post; countr
       </p>
 
       <h2 className="section-title">{known.size ? 'A few more details' : 'About you'}</h2>
+      {p.from_lookup.length > 0 && <Note>Some answers below were fetched for you. Please check them and change anything that&apos;s wrong.</Note>}
       <div className="form-grid">
         {askEmail && <TextField label="Email" type="email" value={v.email} error={errors.email} onChange={(e) => set('email')(e.target.value)} />}
         {ask('gender') && <SelectField label="Gender" options={GENDER} value={v.gender} onChange={set('gender')} error={errors.gender} />}
@@ -256,13 +264,15 @@ function AddressFields({ value, onChange, errors, prefix = '' }: { value: Addr; 
   )
 }
 
-function AddressStep({ post }: { post: Post }) {
-  const [a, setA] = useState<Addr>(EMPTY_ADDR)
+function AddressStep({ post, fetched }: { post: Post; fetched: View['prefill']['address'] }) {
+  // "Fetch my details" (consent boxes on /login) may have found the latest address on record; the user checks and edits it here.
+  const [a, setA] = useState<Addr>(fetched ? { ...fetched, postal_code: fetched.postal_code ?? '' } : EMPTY_ADDR)
   const { busy, error, errors, run } = useSubmit()
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); run(() => post('address', addrBody(a))) }}>
       <h1>Your address</h1>
       <p className="dim">Fund houses send statements and letters here.</p>
+      {fetched && <Note>We fetched this address for you. Please check it, and split it into the right lines if needed.</Note>}
       <AddressFields value={a} onChange={setA} errors={errors} />
       {error && <Note kind="error">{error}</Note>}
       <Button primary type="submit" loading={busy} disabled={!addrDone(a)}>Save and continue</Button>
@@ -313,6 +323,7 @@ function NomineeStep({ post }: { post: Post }) {
   const [g, setG] = useState({ name: '', proof_type: 'pan', proof_number: '' })
   const [gContact, setGContact] = useState<Contact>(EMPTY_CONTACT)
   const [declared, setDeclared] = useState(false)
+  const [visibility, setVisibility] = useState('show_all_nominee_names')
   const { busy, error, errors, run } = useSubmit()
   const set = (k: keyof typeof n) => (x: string) => setN((s) => ({ ...s, [k]: x }))
   const years = n.date_of_birth ? age(n.date_of_birth) : null
@@ -330,7 +341,11 @@ function NomineeStep({ post }: { post: Post }) {
       : (n.proof_number && contactDone(contact)))
 
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); run(() => post('nominee', body())) }}>
+    // Saving the nominee also creates the investment account (the last step), so this is the last page of sign-up.
+    <form className="stack" onSubmit={(e) => {
+      e.preventDefault()
+      run(() => post('nominee', body(), ['finish', mode === 'add' ? { nominations_info_visibility: visibility } : {}]))
+    }}>
       <h1>Nominee</h1>
       <p className="dim">The person who receives your investments if something happens to you. You can add one nominee here (100%).</p>
       <ChoiceChips label="" options={opts([['add', 'Add a nominee'], ['none', "I don't want to add one"]])} value={mode} onChange={(x) => setMode(x as 'add' | 'none')} />
@@ -365,8 +380,13 @@ function NomineeStep({ post }: { post: Post }) {
           )}
         </>
       )}
+      {mode === 'add' && (
+        <div className="form-grid">
+          <SelectField label="On your account statements, show" options={VISIBILITY} value={visibility} onChange={setVisibility} placeholder={null} />
+        </div>
+      )}
       {error && <Note kind="error">{error}</Note>}
-      <Button primary type="submit" loading={busy} disabled={!ready}>Save and continue</Button>
+      <Button primary type="submit" loading={busy} disabled={!ready}>Create my investment account</Button>
     </form>
   )
 }

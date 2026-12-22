@@ -29,5 +29,5 @@ export function testLoginCode(): string | null {
   return code && /^\d{6}$/.test(code) ? code : DEFAULT_TEST_LOGIN_CODE
 }
 
-/** The FinPrim console and /dev viewer: always in development; in production only with CONSOLE_PASSWORD set (sandbox only). */
+/** The Admin pages (/admin, /api/admin) and Knowledge tab: always in development; in production only with CONSOLE_PASSWORD set (sandbox only), after the email + password sign-in (src/proxy.ts). */
 export const consoleOpen = () => !isProduction() || (!!process.env.CONSOLE_PASSWORD && isSandbox())

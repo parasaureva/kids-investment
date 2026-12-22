@@ -94,6 +94,20 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ step: s
       break
     }
     case 'address': await createAddress(user, await parse(raw, Addr)); break
+    // "About you" (/about) already has the answers: make the investor profile and address from them, no screen needed.
+    case 'prepare': {
+      const a = user.about as Record<string, unknown> | undefined
+      if (!a) throw new ApiError(409, 'about_missing', 'Answer the About you page first')
+      const d = await parse({
+        gender: a.gender, occupation: a.occupation, income_slab: a.income_slab, pep_details: a.pep_details,
+        source_of_wealth: a.source_of_wealth, country_of_birth: a.country_of_birth, place_of_birth: a.place_of_birth,
+        email: user.email ?? a.email, other_tax_residencies: [],
+      }, Details)
+      await checkCountries(d.country_of_birth, d.other_tax_residencies)
+      await createProfile(user, d, clientIp(req))
+      await createAddress(await requireUser(), await parse(a.address, Addr))
+      break
+    }
     case 'nominee':
       if ((raw as { opt_out?: unknown })?.opt_out === true) { await parse(raw, OptOut); await optOutOfNominee(user, clientIp(req)) }
       else await createNominee(user, await parse(raw, Nominee))

@@ -157,7 +157,7 @@ function Instalments({ sip, onChange }: { sip: Sip; onChange: (s: Sip) => void }
       {sip.instalments.map((i) => <InstalmentRow key={i.id} sip={sip} i={i} busy={busy} run={run} />)}
       {sip.sandbox && sip.step === 'active' && (
         <div className="stack" style={{ gap: 6 }}>
-          <span className="dim small">Sandbox: FinPrim makes instalments on their dates. Make the next one now instead; it is debited from the mandate straight away.</span>
+          <span className="dim small">Sandbox: FinPrim makes and debits instalments on their dates by itself. Make the next one now instead, then debit it by hand (an on-the-spot instalment skips FinPrim’s day-before debit).</span>
           <Button onClick={() => run('new', `/api/sips/${sip.id}/instalments`)} loading={busy === 'new'} disabled={busy !== null}>Create next instalment now (sandbox)</Button>
         </div>
       )}
@@ -176,13 +176,15 @@ function InstalmentRow({ sip, i, busy, run }: { sip: Sip; i: SipInstalment; busy
         <span className={`badge ${tag.tone}`}>{tag.label}</span>
       </div>
       <span className="dim small">
-        {i.payment ? `Mandate debit #${i.payment.id}: ${i.payment.status.toLowerCase()}` : 'Not debited yet'}
+        {i.payment ? `Mandate debit #${i.payment.id}: ${i.payment.status.toLowerCase()}` : 'FinPrim debits it from your mandate on its date'}
         {i.units !== null ? ` · ${i.units} units at ${inr(i.nav, 4)}` : ''}{i.traded_on ? ` · traded ${i.traded_on}` : ''}
       </span>
       {i.failure && <span className="error small">{i.failure.message}{i.failure.code ? ` (${i.failure.code})` : ''}</span>}
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        {i.step === 'due' && sip.step === 'active' && (
-          <Button onClick={() => run(`pay-${i.id}`, `${base}/pay`)} loading={busy === `pay-${i.id}`} disabled={busy !== null}>Pay from mandate</Button>
+        {i.can_pay && sip.step === 'active' && (
+          <Button onClick={() => run(`pay-${i.id}`, `${base}/pay`)} loading={busy === `pay-${i.id}`} disabled={busy !== null}>
+            {i.payment ? 'Pay again from mandate' : 'Debit from mandate (sandbox)'}
+          </Button>
         )}
         {sip.sandbox && i.step === 'debit' && (
           <>

@@ -3,8 +3,8 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { api, errorText, fieldErrors, usePolling, useMe } from '@/lib/client'
-import { Button, Check, ChoiceChips, Loading, Note, Screen, Spinner, TextField } from '@/components/ui'
+import { api, errorText, fieldErrors, onboardingPath, useLookupPrefill, usePolling, useMe, useRedirect, type LookupPrefill, type Me } from '@/lib/client'
+import { Button, ChoiceChips, FetchedNote, Loading, Note, Screen, Spinner, TextField } from '@/components/ui'
 
 const POLL_LIMIT_MS = 60_000 // stop auto-checking after a minute and let the user decide
 
@@ -13,13 +13,26 @@ type Bank = {
   verification_code: string | null; what_to_do: string | null; netbanking_supported: boolean | null; enach_supported: boolean | null
 }
 
-// Bank account (after KYC): POST /api/bank-accounts (→ POA penny drop via /poa/pre_verifications),
-// then poll GET /api/bank-accounts/[id] until verified → /onboarding (investor details on FinPrim).
+// Sign-up step 2, right after the PAN details: POST /api/bank-accounts (→ POA penny drop via /poa/pre_verifications),
+// then poll GET /api/bank-accounts/[id] until verified → the KYC result (/kyc/checking), which ran meanwhile.
 export default function BankPage() {
+  // "Fetch my details" (consent boxes on /login) may have found the account behind the user's UPI ID: the form starts with it.
+  const prefill = useLookupPrefill()
+  if (!prefill) return <Loading />
+  return <BankFlow fetched={prefill.bank} />
+}
+
+const FETCHED = 'Fetched for you. Please check it.'
+
+function BankFlow({ fetched }: { fetched?: LookupPrefill['bank'] }) {
   const router = useRouter()
   const { me, reload } = useMe()
-  const [values, setValues] = useState({ account_number: '', confirm: '', ifsc_code: '', account_type: 'savings', preferred_payment_mode: 'NETBANKING' })
-  const [consent, setConsent] = useState(false)
+  const [values, setValues] = useState({
+    account_number: fetched?.account_number ?? '', confirm: fetched?.account_number ?? '', ifsc_code: fetched?.ifsc_code ?? '',
+    account_type: fetched?.account_type ?? 'savings',
+  })
+  const hint = (k: 'account_number' | 'ifsc_code' | 'account_type') => (fetched?.[k] && values[k] === fetched[k] ? FETCHED : undefined)
+  const confirmHint = fetched?.account_number && values.confirm === fetched.account_number ? FETCHED : undefined
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -29,8 +42,16 @@ export default function BankPage() {
   const [pollStartedAt, setPollStartedAt] = useState(0)
   const [timedOut, setTimedOut] = useState(false)
   const [checking, setChecking] = useState(false)
+  const [going, setGoing] = useState(false)
 
-  useEffect(() => { if (me && me.kyc_status !== 'VERIFIED') router.replace('/kyc') }, [me, router])
+  // The PAN details first: the bank check sends POA the PAN and name with the account.
+  useRedirect((u) => (!u.pan ? '/kyc' : null))
+
+  /** Verified: on to the next step (the KYC result, then About you). */
+  async function next() {
+    setGoing(true)
+    try { router.push(onboardingPath((await api<{ user: Me }>('/api/me')).user)) } catch (e) { setError(errorText(e)); setGoing(false) }
+  }
 
   // Coming back to /bank with an account still being verified: show it instead of an empty form.
   useEffect(() => {
@@ -62,7 +83,6 @@ export default function BankPage() {
 
   function startOverWithNewAccount() {
     setValues((v) => ({ ...v, account_number: '', confirm: '', ifsc_code: '' }))
-    setConsent(false)
     setTimedOut(false)
     setError('')
     setBank(null)
@@ -79,7 +99,8 @@ export default function BankPage() {
     try {
       const { confirm, ...body } = values
       void confirm
-      const d = await api<{ bank_account: Bank }>('/api/bank-accounts', { json: { ...body, consent } })
+      // No consent box here: agreed at login; tapping Verify is recorded as the consent (consents: bank_verification).
+      const d = await api<{ bank_account: Bank }>('/api/bank-accounts', { json: { ...body, consent: true } })
       setPollStartedAt(Date.now())
       setTimedOut(false)
       setBank(d.bank_account)
@@ -87,20 +108,6 @@ export default function BankPage() {
       const f = fieldErrors(err)
       if (Object.keys(f).length) setErrors(Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v[0]])))
       else setError(errorText(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function runKycCheck() {
-    setBusy(true)
-    setError('')
-    try {
-      await api('/api/kyc/recheck', { method: 'POST' })
-      sessionStorage.setItem('kyc_check_run', String(Date.now()))
-      router.push('/kyc/checking')
-    } catch (e) {
-      setError(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -131,16 +138,10 @@ export default function BankPage() {
           {bank.verification_status === 'verified' && (
             <>
               <h2>Bank account verified</h2>
-              <p className="dim">{bank.bank_name} {bank.account_number}. A few more details and you&apos;re ready to invest.</p>
+              <p className="dim">{bank.bank_name} {bank.account_number}. Next we show your KYC result, then a few details and you&apos;re ready to invest.</p>
               {bank.netbanking_supported === false && <Note kind="warning">This bank doesn&apos;t support netbanking for basket orders; use UPI.</Note>}
               {error && <Note kind="error">{error}</Note>}
-              <Link className="btn primary" href="/onboarding">Continue</Link>
-              {process.env.NODE_ENV !== 'production' && (
-                <>
-                  <Note>Development test: recheck KYC using the PAN already saved on this account.</Note>
-                  <Button onClick={runKycCheck} loading={busy}>Run KYC check</Button>
-                </>
-              )}
+              <Button primary onClick={next} loading={going}>Continue</Button>
             </>
           )}
           {bank.verification_status === 'failed' && (
@@ -156,35 +157,26 @@ export default function BankPage() {
   }
 
   return (
-    <Screen back="/funds" title="Bank account">
+    <Screen back="/kyc" title="Bank account">
       <form className="stack" onSubmit={submit} style={{ flex: 1 }}>
         <h1>Add your bank account</h1>
         <p className="dim">Your investments are paid from, and redemptions paid back to, this account. It must be in your name.</p>
-        <TextField label="Account number" inputMode="numeric" value={values.account_number} error={errors.account_number}
+        {fetched?.account_number && <FetchedNote what="your bank account" />}
+        {fetched?.account_holder_name && <p className="dim small">Account holder (from your bank): {fetched.account_holder_name}</p>}
+        <TextField label="Account number" inputMode="numeric" value={values.account_number} error={errors.account_number} hint={hint('account_number')}
           onChange={(e) => set('account_number')(e.target.value.replace(/\D/g, '').slice(0, 18))} />
-        <TextField label="Confirm account number" inputMode="numeric" value={values.confirm} error={mismatch ? 'Account numbers do not match' : undefined}
+        <TextField label="Confirm account number" inputMode="numeric" value={values.confirm} error={mismatch ? 'Account numbers do not match' : undefined} hint={confirmHint}
           onChange={(e) => set('confirm')(e.target.value.replace(/\D/g, '').slice(0, 18))} />
-        <TextField label="IFSC" value={values.ifsc_code} error={errors.ifsc_code} placeholder="HDFC0001234"
+        <TextField label="IFSC" value={values.ifsc_code} error={errors.ifsc_code} hint={hint('ifsc_code')} placeholder="HDFC0001234"
           onChange={(e) => set('ifsc_code')(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11))} />
-        <ChoiceChips label="Account type" value={values.account_type} onChange={set('account_type')}
-          options={[{ value: 'savings', label: 'Savings' }, { value: 'current', label: 'Current' }, { value: 'nre_savings', label: 'NRE savings' }, { value: 'nro_savings', label: 'NRO savings' }]} />
-        <ChoiceChips label="How do you prefer to pay?" value={values.preferred_payment_mode} onChange={set('preferred_payment_mode')}
-          options={[{ value: 'NETBANKING', label: 'Netbanking' }, { value: 'UPI', label: 'UPI' }]} />
-        <Check checked={consent} onChange={setConsent}>
-          I authorise verification of this bank account (including a ₹1 penny-drop transfer) for my mutual fund investments and redemptions.
-        </Check>
+        <ChoiceChips label="Account type" value={values.account_type} onChange={set('account_type')} hint={hint('account_type')}
+          options={[{ value: 'savings', label: 'Savings' }, { value: 'current', label: 'Current' }]} />
         {error && <Note kind="error">{error}</Note>}
         <div className="spacer" />
         <Button primary type="submit" loading={busy}
-          disabled={!consent || values.account_number.length < 9 || values.confirm !== values.account_number || values.ifsc_code.length !== 11}>
+          disabled={values.account_number.length < 9 || values.confirm !== values.account_number || values.ifsc_code.length !== 11}>
           Verify account
         </Button>
-        {process.env.NODE_ENV !== 'production' && (
-          <>
-            <Note>Development test: recheck KYC using the PAN already saved on this account.</Note>
-            <Button type="button" onClick={runKycCheck} loading={busy}>Run KYC check</Button>
-          </>
-        )}
       </form>
     </Screen>
   )

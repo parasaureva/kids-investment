@@ -15,6 +15,10 @@ export function publicUser(u: WithId<Document>) {
     date_of_birth: u.date_of_birth ?? null,
     email: u.email ?? null,
     has_bank_account: Boolean(u.default_bank_account_id),
+    /** "Fetch my details" (consent boxes on /login): null until the user fetches or skips. */
+    lookup_offer: (u.lookup_offer ?? null) as 'fetched' | 'skipped' | null,
+    /** "About you" (/about) answered. */
+    has_about: Boolean(u.about),
     can_invest: u.onboarding_stage === 'READY',
   }
 }
@@ -24,13 +28,15 @@ export function nextStep(u: WithId<Document>) {
   switch (u.onboarding_stage) {
     case 'PHONE_VERIFIED': return 'browse (start KYC when the user taps Invest): POST /api/kyc/start'
     case 'KYC_STARTED':
+      if (u.kyc_status === 'NOT_STARTED') return 'fix the PAN details: POST /api/kyc/start'
+      if (!u.default_bank_account_id) return 'add a bank account (the KYC check runs meanwhile): POST /api/bank-accounts'
       return u.kyc_status === 'NOT_COMPLIANT' || u.kyc_status === 'FORM_IN_PROGRESS'
-        ? 'complete the KYC form: POST/PATCH/GET /api/kyc/form'
+        ? 'About you, then the KYC form: POST /api/about, POST/PATCH/GET /api/kyc/form'
         : 'check KYC result: GET /api/kyc/status'
     case 'KYC_SUBMITTED': return 'wait for KRA approval: POST /api/kyc/recheck'
-    case 'KYC_VERIFIED': return u.default_bank_account_id
-      ? 'set up the investor on FinPrim: GET /api/onboarding, then POST /api/onboarding/{details,address,nominee,finish}'
-      : 'add a bank account: POST /api/bank-accounts'
+    case 'KYC_VERIFIED': return !u.default_bank_account_id ? 'add a bank account: POST /api/bank-accounts'
+      : !u.about ? 'About you: POST /api/about'
+      : 'nominee and investment account on FinPrim: GET /api/onboarding, then POST /api/onboarding/{nominee,finish}'
     case 'READY': return 'invest'
     default: return null
   }

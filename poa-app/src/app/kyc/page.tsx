@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { api, errorText, fieldErrors, onboardingPath, useMe, type Me } from '@/lib/client'
-import { Button, Check, Loading, Note, Screen, TextField } from '@/components/ui'
+import { api, errorText, fieldErrors, onboardingPath, useMe, usePolling, type LookupPrefill, type Lookups, type Me } from '@/lib/client'
+import { Button, FetchedNote, Loading, Note, Screen, Spinner, TextField } from '@/components/ui'
 
 const PROBLEM_TEXT: Record<string, Record<string, string>> = {
   pan: { invalid: 'This PAN is invalid or does not exist', aadhaar_not_linked: 'This PAN is not linked to Aadhaar', upstream_error: 'Could not check PAN right now' },
@@ -11,16 +11,90 @@ const PROBLEM_TEXT: Record<string, Record<string, string>> = {
   date_of_birth: { mismatch: "Date of birth doesn't match your PAN", upstream_error: 'Could not check the date of birth right now' },
 }
 
-// Step 4: user tapped Invest → consent + PAN / name / DOB / email → POST /api/kyc/start
-// (writes users, consents, pre_verifications and calls POA POST /poa/pre_verifications).
+// Sign-up step 1: user tapped Invest → PAN / name / DOB / email → POST /api/kyc/start. No consent box here: the user
+// agreed at login, and tapping Continue is recorded as the KYC-check consent (consents: kyc_data_consent).
+// (writes users, consents, pre_verifications and calls POA POST /poa/pre_verifications). The KYC check then runs while
+// the user adds the bank account (/bank, step 2); its result is shown after that (/kyc/checking).
+// "Fetch my details" (boxes ticked at login, src/lib/lookups.ts): this screen waits while the lookups run, asks for the
+// name when the details lookup still needs one, then opens pre-filled.
+const WAIT_MS = 60_000
+
 export default function KycStart() {
   const router = useRouter()
   const { me } = useMe()
+  const [lookups, setLookups] = useState<Lookups | null>(null)
   useEffect(() => {
     if (me?.kyc_status === 'VERIFIED') router.replace(onboardingPath(me))
   }, [me, router])
-  if (!me || me.kyc_status === 'VERIFIED') return <Loading />
-  return <KycStartForm me={me} />
+  useEffect(() => {
+    api<Lookups>('/api/lookups').then(setLookups, () => setLookups({ offer: null, customer: null, bank: null, needs_name: false, prefill: {} }))
+  }, [])
+  if (!me || !lookups || me.kyc_status === 'VERIFIED') return <Loading />
+  // Only before the first KYC check: afterwards the saved answers are what counts.
+  if (me.kyc_status === 'NOT_STARTED') {
+    if (isPending(lookups)) return <Fetching onDone={setLookups} />
+    if (lookups.needs_name) return <NameQuestion onDone={setLookups} />
+  }
+  return <KycStartForm me={me} fetched={lookups.prefill.kyc} />
+}
+
+const isPending = (l: Lookups) => l.customer?.status === 'pending' || l.bank?.status === 'pending'
+
+/** Polls GET /api/lookups every 2 s (it also starts the details lookup once the bank one gives a name), up to 60 s. */
+function Fetching({ onDone }: { onDone: (l: Lookups) => void }) {
+  const [startedAt] = useState(() => Date.now())
+  usePolling(async () => {
+    const l = await api<Lookups>('/api/lookups')
+    // After 60 s the user carries on; anything that arrives later still fills the next screens.
+    if (!isPending(l)) { onDone(l); return true }
+    if (Date.now() - startedAt > WAIT_MS) { onDone({ ...l, customer: null, bank: null, needs_name: false }); return true }
+    return false
+  }, 2000, true)
+  return (
+    <Screen back="/funds" title="KYC">
+      <div className="center"><Spinner /><h2>Fetching your details…</h2><p className="dim">This usually takes a few seconds.</p></div>
+    </Screen>
+  )
+}
+
+/** Consented at login, but no name came from the bank lookup: the details lookup needs one. */
+function NameQuestion({ onDone }: { onDone: (l: Lookups) => void }) {
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState<'fetch' | 'skip' | null>(null)
+  const [error, setError] = useState('')
+  const [nameError, setNameError] = useState<string>()
+
+  async function fetchDetails(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy('fetch'); setError(''); setNameError(undefined)
+    try {
+      onDone(await api<Lookups>('/api/lookups/customer', { json: { name: name.trim() } }))
+    } catch (err) {
+      const f = fieldErrors(err).name?.[0]
+      if (f) setNameError(f)
+      else setError(errorText(err))
+      setBusy(null)
+    }
+  }
+  async function skip() {
+    setBusy('skip')
+    await api('/api/lookups/skip', { method: 'POST' }).catch(() => {})
+    onDone(await api<Lookups>('/api/lookups'))
+  }
+
+  return (
+    <Screen back="/funds" title="KYC">
+      <form className="stack" onSubmit={fetchDetails} style={{ flex: 1 }}>
+        <h1>Your name</h1>
+        <p className="dim">We need your name to fetch your PAN, date of birth and address.</p>
+        <TextField label="Full name as on PAN" value={name} onChange={(e) => setName(e.target.value)} error={nameError} autoComplete="name" autoFocus />
+        {error && <Note kind="error">{error}</Note>}
+        <div className="spacer" />
+        <Button primary type="submit" loading={busy === 'fetch'} disabled={busy !== null || name.trim().length < 2}>Fetch my details</Button>
+        <Button type="button" onClick={skip} loading={busy === 'skip'} disabled={busy !== null}>Fill in myself</Button>
+      </form>
+    </Screen>
+  )
 }
 
 /** Problems from the last check (saved by /kyc/checking when PAN / name / DOB did not match), read once. */
@@ -31,10 +105,18 @@ function takeSavedProblems(): Record<string, string> {
   return Object.fromEntries(Object.entries(problems).map(([k, code]) => [k, PROBLEM_TEXT[k]?.[code] ?? `Check failed (${code})`]))
 }
 
-function KycStartForm({ me }: { me: Me }) {
+const FETCHED = 'Fetched for you. Please check it.'
+
+function KycStartForm({ me, fetched }: { me: Me; fetched?: LookupPrefill['kyc'] }) {
   const router = useRouter()
-  const [form, setForm] = useState({ pan: '', name: me.name ?? '', date_of_birth: me.date_of_birth ?? '', email: me.email ?? '' })
-  const [consent, setConsent] = useState(false)
+  // What the user saved before wins; "Fetch my details" (consent boxes on /login) fills the rest.
+  const [form, setForm] = useState({
+    pan: fetched?.pan ?? '', name: me.name ?? fetched?.name ?? '',
+    date_of_birth: me.date_of_birth ?? fetched?.date_of_birth ?? '', email: me.email ?? fetched?.email ?? '',
+  })
+  const [initial] = useState(form)
+  /** The hint under a field that still holds the fetched value. */
+  const hint = (k: keyof typeof form) => (fetched?.[k] && form[k] === fetched[k] && initial[k] === fetched[k] ? FETCHED : undefined)
   const [errors, setErrors] = useState<Record<string, string>>(takeSavedProblems)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -49,9 +131,10 @@ function KycStartForm({ me }: { me: Me }) {
     setErrors({})
     sessionStorage.removeItem('kyc_problems')
     try {
-      await api('/api/kyc/start', { json: { ...form, email: form.email || undefined, consent } })
+      await api('/api/kyc/start', { json: { ...form, email: form.email || undefined, consent: true } })
       sessionStorage.setItem('kyc_check_run', String(Date.now())) // new check → fresh checking screen
-      router.push('/kyc/checking')
+      // Next the bank account; the KYC result is shown after it. Bank already verified (fixing PAN details): the result.
+      router.push(me.has_bank_account ? '/kyc/checking' : '/bank')
     } catch (err) {
       const f = fieldErrors(err)
       if (Object.keys(f).length) setErrors(Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v[0]])))
@@ -64,21 +147,17 @@ function KycStartForm({ me }: { me: Me }) {
   return (
     <Screen back="/funds" title="KYC">
       <form className="stack" onSubmit={submit} style={{ flex: 1 }}>
-        <h1>Complete your KYC</h1>
-        <p className="dim">We first check if you are already KYC-registered. If you are, you skip the form.</p>
-        <TextField label="PAN" name="pan" value={form.pan} onChange={set('pan')} placeholder="ABCDE1234F" error={errors.pan} autoCapitalize="characters" />
-        <TextField label="Full name (as on PAN)" name="name" value={form.name} onChange={set('name')} error={errors.name} autoComplete="name" />
-        <TextField label="Date of birth" name="date_of_birth" type="date" value={form.date_of_birth} onChange={set('date_of_birth')} error={errors.date_of_birth} autoComplete="bday" />
-        <TextField label="Email (optional)" name="email" type="email" value={form.email} onChange={set('email')} error={errors.email} autoComplete="email" />
-        <Check checked={consent} onChange={setConsent}>
-          I agree and provide my consent to share my PAN, name, date of birth and contact details with Cybrilla (Point of
-          Acceptance) to check my KYC status with the KRAs and, if needed, to submit my KYC.
-        </Check>
-        {errors.consent && <Note kind="error">{errors.consent}</Note>}
+        <h1>Your PAN details</h1>
+        <p className="dim">We check if you are already KYC-registered while you add your bank account. If you are, you skip the KYC form.</p>
+        {fetched && Object.values(fetched).some(Boolean) && <FetchedNote what="your PAN details" />}
+        <TextField label="PAN" name="pan" value={form.pan} onChange={set('pan')} placeholder="ABCDE1234F" error={errors.pan} hint={hint('pan')} autoCapitalize="characters" />
+        <TextField label="Full name (as on PAN)" name="name" value={form.name} onChange={set('name')} error={errors.name} hint={hint('name')} autoComplete="name" />
+        <TextField label="Date of birth" name="date_of_birth" type="date" value={form.date_of_birth} onChange={set('date_of_birth')} error={errors.date_of_birth} hint={hint('date_of_birth')} autoComplete="bday" />
+        <TextField label="Email (optional)" name="email" type="email" value={form.email} onChange={set('email')} error={errors.email} hint={hint('email')} autoComplete="email" />
         {error && <Note kind="error">{error}</Note>}
         <div className="spacer" />
-        <Button primary type="submit" disabled={!consent || form.pan.length !== 10 || !form.name || !form.date_of_birth} loading={busy}>
-          Check my KYC
+        <Button primary type="submit" disabled={form.pan.length !== 10 || !form.name || !form.date_of_birth} loading={busy}>
+          Continue
         </Button>
       </form>
     </Screen>

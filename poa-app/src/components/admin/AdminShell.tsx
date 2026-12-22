@@ -3,10 +3,10 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { Screen } from '@/components/ui'
+import { ConsoleSignOut, Screen } from '@/components/ui'
 
 // The Admin tab's frame and small pieces (Cron Jobs, Reports). Styles: .adm in src/app/globals.css.
-// Behind the console password on the deployed site (src/proxy.ts).
+// Behind the console sign-in (email + password, /admin/login) on the deployed site (src/proxy.ts).
 
 const PATHS: Record<string, ReactNode> = {
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
@@ -45,7 +45,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const path = usePathname()
   const on = (href: string) => (href === '/admin' ? path === '/admin' : path.startsWith(href))
   return (
-    <Screen nav wide title="Admin" right={<span className="badge warning">FinPrim sandbox</span>}>
+    <Screen nav wide title="Admin" right={<><span className="badge warning">FinPrim sandbox</span> <ConsoleSignOut /></>}>
       <div className="adm">
         <nav className="adm-tabs" aria-label="Admin">
           {TABS.map((t) => (

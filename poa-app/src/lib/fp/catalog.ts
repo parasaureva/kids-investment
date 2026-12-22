@@ -1,15 +1,14 @@
-import { EXAMPLE_KEYS } from './examples.generated'
 import { SECTIONS, type FpField } from './sections.generated'
 
-// Every FinPrim resource the console can call, in the order of the API reference sidebar
+// Every FinPrim resource the app saves (which collection) and the report pages' endpoints, in the order of the API reference sidebar
 // (https://fintechprimitives.com/docs/api/cybrillapoa/). Field lists come from sections.generated.ts
-// (parsed from the docs); this file adds what the docs table doesn't say: paths, which tab, where to save.
+// (parsed from the docs); this file adds what the docs table doesn't say: paths and where to save.
 
 export type OpKind = 'create' | 'modify' | 'fetch' | 'list' | 'action' | 'report'
 export type Input = 'json' | 'query' | 'none' | 'form'
 
 export type FpOp = {
-  key: string                  // URL segment of our route: /api/admin/fp/<resource>/<key>
+  key: string                  // the operation's key (a report's is 'run')
   kind: OpKind
   label: string
   method: 'GET' | 'POST' | 'PATCH' | 'PUT'
@@ -360,61 +359,19 @@ export const RESOURCES: FpResource[] = [
 export const GROUPS = [...new Set(RESOURCES.map((r) => r.group))]
 export const resourceByKey = (key: string) => RESOURCES.find((r) => r.key === key)
 
-/** Fields that point at another saved object: the console offers a picker of saved ids. */
-export const REFS: Record<string, { resource: string; value: 'id' | 'old_id' }> = {
-  profile: { resource: 'investor-profiles', value: 'id' },
-  primary_investor: { resource: 'investor-profiles', value: 'id' },
-  investor: { resource: 'investor-profiles', value: 'id' },
-  mf_investment_account: { resource: 'investment-accounts', value: 'id' },
-  bank_account_id: { resource: 'bank-accounts', value: 'old_id' },
-  mandate_id: { resource: 'mandates', value: 'id' },
-  payment_source: { resource: 'mandates', value: 'id' },
-  plan: { resource: 'purchase-plans', value: 'id' },
-  amc_order_id: { resource: 'purchases', value: 'old_id' },
-}
-
 /** Path parameter names in an op path, e.g. ['id']. */
 export const pathParams = (path: string) => [...path.matchAll(/:([a-z_]+)/g)].map((m) => m[1])
 
-/**
- * Fields shown for an op: the docs table (top-level) with catalog overrides merged in.
- * Modify ops whose docs table only lists `id` reuse the create fields that can still be changed.
- */
+/** A report's filter fields: the docs table (top-level) with the catalog's own fields merged in. */
 export function fieldsFor(resource: FpResource, op: FpOp): FpField[] {
-  let base: FpField[] = op.section ? SECTIONS[op.section]?.tables[0]?.fields ?? [] : []
-  if (op.kind === 'modify' && base.length <= 2) {
-    const create = resource.ops.find((o) => o.kind === 'create')
-    const createFields = create ? fieldsFor(resource, create) : []
-    const changeable = createFields.filter((x) => !/cannot be modified/i.test(x.help ?? '') && x.name !== 'profile')
-    base = [...base.filter((x) => !changeable.some((c) => c.name === x.name)), ...changeable.map((x) => ({ ...x, required: 'n' as const }))]
-    if (!base.some((x) => x.name === 'id') && op.method === 'PATCH') base = [f('id', 'string', 'y'), ...base]
-  }
+  const base: FpField[] = op.section ? SECTIONS[op.section]?.tables[0]?.fields ?? [] : []
   const params = pathParams(op.path)
   const merged = new Map(base.filter((x) => !params.includes(x.name)).map((x) => [x.name, x]))
   for (const o of op.fields ?? []) merged.set(o.name, { ...merged.get(o.name), ...o })
   let fields = [...merged.values()]
   if (resource.hideFields) fields = fields.filter((x) => !resource.hideFields!.test(x.name))
-  if (resource.fixedOnCreate && (op.kind === 'create' || op.kind === 'modify')) fields = fields.filter((x) => !(x.name in resource.fixedOnCreate!))
-  if (op.kind === 'create' && resource.requireOnCreate) {
-    fields = fields.map((x) => (resource.requireOnCreate!.includes(x.name) ? { ...x, required: 'y' as const } : x))
-  }
   if (op.fieldNames) return fields.filter((x) => op.fieldNames?.includes(x.name))
-  // Only the fields in the docs' example request for this endpoint (plus fields we add on purpose:
-  // op.fields from other FinPrim pages, and fields we make compulsory on Create).
-  const example = op.section && op.kind !== 'fetch' && op.kind !== 'list' && op.kind !== 'report' ? EXAMPLE_KEYS[op.section] : undefined
-  if (example) {
-    // Fields FinPrim marks as required stay too, even when its example leaves them out (e.g. `systematic` on SWP / STP).
-    const keep = new Set([...example, ...(op.fields ?? []).map((x) => x.name), ...(op.kind === 'create' ? resource.requireOnCreate ?? [] : []),
-      ...fields.filter((x) => x.required === 'y' || x.required === 'm').map((x) => x.name)])
-    fields = fields.filter((x) => keep.has(x.name))
-  }
   return fields
-}
-
-/** Attributes of hash fields (consent, phone_number, address…), from the docs' later tables. */
-export function hashHints(op: FpOp): { caption: string; names: string[] }[] {
-  const tables = op.section ? SECTIONS[op.section]?.tables.slice(1) ?? [] : []
-  return tables.map((t) => ({ caption: t.caption, names: t.fields.map((x) => `${x.name}${x.required === 'y' ? '*' : ''}`) }))
 }
 
 export const docLink = (op?: FpOp) => (op?.section && SECTIONS[op.section] ? `${DOCS}#${SECTIONS[op.section].anchor}` : DOCS)

@@ -48,6 +48,8 @@ export type Me = {
   date_of_birth: string | null
   email: string | null
   has_bank_account: boolean
+  lookup_offer: 'fetched' | 'skipped' | null
+  has_about: boolean
   can_invest: boolean
 }
 
@@ -71,15 +73,36 @@ export function useMe({ required = true } = {}) {
   return { me, loading, reload: load }
 }
 
+/**
+ * Sends the user elsewhere when `where` returns a path. It reads the user afresh each time the page is shown: with
+ * cacheComponents, a page visited before comes back with its old `useMe` data, which may be out of date.
+ */
+export function useRedirect(where: (me: Me) => string | null) {
+  const router = useRouter()
+  const whereRef = useRef(where)
+  useEffect(() => { whereRef.current = where })
+  useEffect(() => {
+    let alive = true
+    api<{ user: Me }>('/api/me').then((d) => {
+      const to = alive ? whereRef.current(d.user) : null
+      if (to) router.replace(to)
+    }, () => { /* useMe handles signed-out users */ })
+    return () => { alive = false }
+  }, [router])
+}
+
 /** Where to send the user when they tap Invest / continue onboarding, from their stage + KYC status. */
 export function onboardingPath(me: Me): string {
   switch (me.onboarding_stage) {
+    // Sign-up order: PAN (/kyc) → bank account (/bank) → KYC result (/kyc/checking) → About you (/about) → nominee
+    // (/onboarding). The KYC check starts when the PAN is saved and runs while the user adds the bank account.
     case 'PHONE_VERIFIED': return '/kyc'
     case 'KYC_STARTED':
-      return me.kyc_status === 'NOT_COMPLIANT' || me.kyc_status === 'FORM_IN_PROGRESS' ? '/kyc/form'
-        : me.kyc_status === 'NOT_STARTED' ? '/kyc' : '/kyc/checking'
+      if (me.kyc_status === 'NOT_STARTED') return '/kyc' // PAN, name or date of birth didn't match: fix them first
+      if (!me.has_bank_account) return '/bank'
+      return me.kyc_status === 'NOT_COMPLIANT' || me.kyc_status === 'FORM_IN_PROGRESS' ? (me.has_about ? '/kyc/form' : '/about') : '/kyc/checking'
     case 'KYC_SUBMITTED': return '/kyc/pending'
-    case 'KYC_VERIFIED': return me.has_bank_account ? '/onboarding' : '/bank'
+    case 'KYC_VERIFIED': return !me.has_bank_account ? '/bank' : !me.has_about ? '/about' : '/onboarding'
     default: return '/funds'
   }
 }
@@ -161,6 +184,7 @@ export type SipInstalment = {
   traded_on: string | null; units: number | null; nav: number | null
   failure: { code: string | null; message: string } | null
   payment: { id: string; status: string } | null
+  can_pay: boolean
 }
 
 /** A SIP as /api/sips returns it (src/lib/sips.ts → sipView). `step` decides the screen. */
@@ -194,4 +218,21 @@ export function useTestLoginCode(): string | null {
   const [code, setCode] = useState<string | null>(null)
   useEffect(() => { api<{ code: string | null }>('/api/auth/test-login').then((d) => setCode(d.code), () => {}) }, [])
   return code
+}
+
+// ── "Fetch my details" (GET /api/lookups, src/lib/lookups.ts) ─────────────────────────────────────────────────────
+export type LookupStatus = { status: 'pending' | 'successful' | 'failed'; fields_found: string[] } | null
+export type LookupPrefill = {
+  kyc?: { pan: string | null; name: string | null; date_of_birth: string | null; email: string | null }
+  details?: { gender: string | null; occupation: string | null; income_slab: string | null; email: string | null }
+  address?: { line1: string; line2: string; line3: string; postal_code: string | null }
+  bank?: { account_number: string | null; ifsc_code: string | null; account_type: string | null; account_holder_name: string | null }
+}
+export type Lookups = { offer: 'fetched' | 'skipped' | null; customer: LookupStatus; bank: LookupStatus; needs_name: boolean; prefill: LookupPrefill }
+
+/** The fetched details for pre-filling a screen; null until loaded ({} prefill when nothing was fetched). */
+export function useLookupPrefill(): LookupPrefill | null {
+  const [prefill, setPrefill] = useState<LookupPrefill | null>(null)
+  useEffect(() => { api<Lookups>('/api/lookups').then((d) => setPrefill(d.prefill), () => setPrefill({})) }, [])
+  return prefill
 }

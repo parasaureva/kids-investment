@@ -12,7 +12,7 @@ import { canSell, getSchemePlan } from './fp/schemes'
 import { thresholdsFor, type SchemePlan } from './fp/limits'
 import { kycOfAccount } from './fp/kyc'
 
-// Phase 2: lumpsum purchases through FinPrim's cybrillapoa gateway (ONDC), the order the console proved and FinPrim's
+// Phase 2: lumpsum purchases through FinPrim's cybrillapoa gateway (ONDC), the order proved in the sandbox and FinPrim's
 // checkout guide gives (https://docs.fintechprimitives.com/fp-cybrillapoa-gateway/custom-checkout):
 //   1. POST  /v2/mf_purchases                    → under_review; FinPrim reviews it in the background → pending
 //   2. OTP to the investor's own mobile (SEBI two-factor consent), then
@@ -21,7 +21,7 @@ import { kycOfAccount } from './fp/kyc'
 //   4. PATCH /v2/mf_purchases {state: confirmed} → submitted; the payment's upi.uri appears after this
 //   5. The investor pays (sandbox: POST /api/pg/simulate/payments/:id)
 //   6. The registrar processes it → successful (units, NAV, folio) or failed. Sandbox: amounts ending 0 succeed, 1 fail.
-// Saved like the console saves (src/lib/fp/store.ts), with source "app":
+// Saved by src/lib/fp/store.ts, with source "app":
 //   purchase → poa_app.fp_purchases   payment → poa_app.fp_payments (data.amc_order_ids = [purchase old_id])
 //   every call → poa_app.poa_api_logs (service "finprim")
 //   consent OTP → poa_app.otp_requests (purpose order_consent)   consent text → poa_app.consents (type order_consent)

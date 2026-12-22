@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { api, errorText, useBrowserValue, usePolling } from '@/lib/client'
+import { api, errorText, onboardingPath, useBrowserValue, usePolling, type Me } from '@/lib/client'
 import { Button, Note, Screen, Spinner } from '@/components/ui'
 
 type Status = { next: string; problems?: Record<string, string>; code?: string | null }
@@ -48,8 +48,9 @@ function KycChecking() {
       setError('')
       switch (s.next) {
         case 'wait_for_check': return false
-        case 'kyc_done': router.replace('/bank'); return true
-        case 'kyc_form': router.replace('/kyc/form'); return true
+        // Compliant → onboarding; not compliant → the KYC form. "About you" comes first in both (onboardingPath).
+        case 'kyc_done':
+        case 'kyc_form': router.replace(onboardingPath((await api<{ user: Me }>('/api/me')).user)); return true
         case 'wait_for_kra': router.replace('/kyc/pending'); return true
         case 'fix_details':
           sessionStorage.setItem('kyc_problems', JSON.stringify(s.problems ?? {}))

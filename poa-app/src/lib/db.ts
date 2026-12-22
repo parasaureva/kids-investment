@@ -34,13 +34,14 @@ const tlsWith = (caFileVar: string): MongoClientOptions => {
   return pem ? { tls: true, ca: pem } : {}
 }
 
-/** `poa_app`: users, kyc_details, otp_requests, sessions, consents, pre_verifications, orders, FinPrim orders (fp_*), logs. */
+/** `poa_app`: otp_requests, sessions, orders, FinPrim orders / payments / SIPs / mandates (fp_*), poa_api_logs, cron_state. */
 export async function appDb(): Promise<Db> {
   return (await client(env('MONGODB_URI'))).db(envOr('APP_DB', 'poa_app'))
 }
 
 /**
- * `poa_user_data`: the investor's details: bank_accounts (the app's and FinPrim's copy of each account in one document),
+ * `poa_user_data`: the investor's details: users, consents, lookups, pre_verifications (KYC checks), kyc_details (KYC forms),
+ * bank_accounts (the app's and FinPrim's copy of each account in one document),
  * investor_profiles, email_addresses, phone_numbers, addresses, related_parties (nominees) and investment_accounts from FinPrim.
  */
 export async function userDataDb(): Promise<Db> {

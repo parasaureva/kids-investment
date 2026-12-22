@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { bankView, findOwnAccount, refreshBankCheck } from '@/lib/bank'
-import { appDb, userDataDb } from '@/lib/db'
+import { userDataDb } from '@/lib/db'
 import { ApiError, body, handle, ok } from '@/lib/http'
 import { requireUser } from '@/lib/session'
 import { nextStep, publicUser } from '@/lib/users'
@@ -11,7 +11,7 @@ type Ctx = { params: Promise<{ id: string }> }
 export const GET = handle(async (_req: Request, ctx: Ctx) => {
   const user = await requireUser()
   const account = await refreshBankCheck(user, await findOwnAccount(user._id, (await ctx.params).id))
-  const fresh = (await (await appDb()).collection('users').findOne({ _id: user._id }))!
+  const fresh = (await (await userDataDb()).collection('users').findOne({ _id: user._id }))!
   return ok({ bank_account: bankView(account), user: publicUser(fresh), next_step: nextStep(fresh) })
 })
 
@@ -29,7 +29,7 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
   if (input.is_default) {
     if (account.verification_status !== 'verified') throw new ApiError(409, 'not_verified', 'Only a verified account can be the default')
     await db.collection('bank_accounts').updateMany({ user_id: user._id }, { $set: { is_default: false } })
-    await (await appDb()).collection('users').updateOne({ _id: user._id }, { $set: { default_bank_account_id: account._id, updated_at: new Date() } })
+    await (await userDataDb()).collection('users').updateOne({ _id: user._id }, { $set: { default_bank_account_id: account._id, updated_at: new Date() } })
   }
   const updated = await db.collection('bank_accounts').findOneAndUpdate({ _id: account._id }, {
     $set: {
