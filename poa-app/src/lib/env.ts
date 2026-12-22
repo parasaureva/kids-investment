@@ -29,5 +29,5 @@ export function testLoginCode(): string | null {
   return code && /^\d{6}$/.test(code) ? code : DEFAULT_TEST_LOGIN_CODE
 }
 
-/** The Admin pages (/admin, /api/admin) and Knowledge tab: always in development; in production only with CONSOLE_PASSWORD set (sandbox only), after the email + password sign-in (src/proxy.ts). */
-export const consoleOpen = () => !isProduction() || (!!process.env.CONSOLE_PASSWORD && isSandbox())
+/** The Admin pages (/admin, /api/admin) and Knowledge tab: always in development; in production only with CONSOLE_EMAIL and CONSOLE_PASSWORD set (sandbox only), after that sign-in (src/proxy.ts). */
+export const consoleOpen = () => !isProduction() || (!!process.env.CONSOLE_EMAIL?.trim() && !!process.env.CONSOLE_PASSWORD && isSandbox())

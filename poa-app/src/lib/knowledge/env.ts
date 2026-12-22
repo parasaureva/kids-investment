@@ -50,8 +50,8 @@ export const ENV_VARS: EnvVar[] = [
   v('SMS_PROVIDER', 'Login', 'optional', 'Set (e.g. msg91) once real SMS works: turns test login off. Unset = every number logs in with the test OTP', { example: 'msg91' }),
 
   // Console & cron
-  v('CONSOLE_PASSWORD', 'Console & cron', 'deploy', 'Password for /admin and /knowledge on the deployed sandbox site, entered with CONSOLE_EMAIL on /admin/login. Without it they are 404 there. Changing it signs everyone out', { secret: true, source: 'Choose one; share with the team' }),
-  v('CONSOLE_EMAIL', 'Console & cron', 'optional', 'Email for the /admin/login sign-in (any case). Unset = paras@ziphire.in. Changing it signs everyone out', { example: 'paras@ziphire.in' }),
+  v('CONSOLE_PASSWORD', 'Console & cron', 'deploy', 'Password for /admin and /knowledge on the deployed sandbox site, entered with CONSOLE_EMAIL on /admin/login. Without it (or CONSOLE_EMAIL) they are 404 there. Changing it signs everyone out', { secret: true, source: 'Choose one; share with the team' }),
+  v('CONSOLE_EMAIL', 'Console & cron', 'deploy', 'Email for the /admin/login sign-in (any case). Read only from here, so it can be changed in Vercel without a code change. Without it (or CONSOLE_PASSWORD) /admin and /knowledge are 404 on the deployed site. Changing it signs everyone out', { example: 'paras@ziphire.in', source: 'The person who signs in' }),
   v('CRON_SECRET', 'Console & cron', 'deploy', 'Vercel cron sends it as Bearer; the nightly fund check refuses every call without it', { source: 'openssl rand -base64 32', secret: true }),
 
 

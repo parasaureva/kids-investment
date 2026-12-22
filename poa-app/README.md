@@ -131,7 +131,7 @@ are removed (skipped if scheme_master suddenly lists fewer than half as many ISI
 Each part writes one row to `poa_app.poa_api_logs`: filter `{ path: "cron:/api/cron/funds-sync" }` (`part`, `added`,
 `removed`, `became_inactive`, `became_active`, `not_on_finprim`, `incomplete`, `failed`, `left_scheme_master`, `pass_done`
 of `isins_total`, `stopped` if the chain broke).
-**Admin → Cron Jobs** (`/admin`, behind `CONSOLE_PASSWORD` on the deployed site) shows each job's schedule, last run,
+**Admin → Cron Jobs** (`/admin`, behind the `CONSOLE_EMAIL` + `CONSOLE_PASSWORD` sign-in on the deployed site) shows each job's schedule, last run,
 next run, status and run history (who started it: Vercel's schedule, recognised by its `vercel-cron` user agent, or a manual
 call), with a **Run now** button (`POST /api/admin/cron/funds-sync/run`). A run that breaks is recorded as failed with its error.
 It warns when a scheduled run didn't happen. Jobs are listed in `src/lib/cron-jobs.ts`; keep them in step with `vercel.json`.
@@ -348,9 +348,9 @@ npm run dev
   (or `TEST_LOGIN_CODE` if set), no SMS is sent, and the login screens show it. Anyone with the link can sign in as any
   number, including existing users. Set `SMS_PROVIDER` (e.g. `msg91`) once real SMS sending works to turn it off.
 - **Test switches** (sandbox only, i.e. `FP_SANDBOX=true`; leave unset for real users):
-  - `CONSOLE_PASSWORD=…`: opens `/admin` and `/knowledge` behind a sign-in page (`/admin/login`): email
-    `CONSOLE_EMAIL` (unset = `paras@ziphire.in`) + this password, then a 12-hour cookie (`src/lib/console-auth.ts`).
-    Without it they return 404 in production.
+  - `CONSOLE_EMAIL=…` + `CONSOLE_PASSWORD=…`: open `/admin` and `/knowledge` behind a sign-in page (`/admin/login`)
+    with that email and password, then a 12-hour cookie (`src/lib/console-auth.ts`). Both are read only from the
+    environment, so either can be changed in Vercel without a code change. Without both they return 404 in production.
 
 Try the calls in `requests.http`. The OTP appears in the terminal running `npm run dev`.
 

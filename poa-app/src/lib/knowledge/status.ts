@@ -32,7 +32,7 @@ export const STATUS: { area: string; items: StatusItem[] }[] = [
   {
     area: 'Admin and tooling',
     items: [
-      s('Admin: Cron Jobs, Reports', 'done', 'Behind a sign-in on the deployed site: CONSOLE_EMAIL (default paras@ziphire.in) + CONSOLE_PASSWORD.', '22 Dec 2026'),
+      s('Admin: Cron Jobs, Reports', 'done', 'Behind a sign-in on the deployed site: CONSOLE_EMAIL + CONSOLE_PASSWORD, both set in Vercel.', '22 Dec 2026'),
       s('Knowledge tab', 'done', 'This handbook. Run npm run docs:check after adding routes or env variables.', '22 Dec 2026'),
       s('Deploy on Vercel (sandbox)', 'done', '', '17 Dec 2026'),
     ],

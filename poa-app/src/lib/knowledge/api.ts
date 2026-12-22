@@ -328,7 +328,7 @@ export const ENDPOINTS: Endpoint[] = [
   e('POST', '/api/admin/login', {
     group: 'Admin', access: 'public', screen: '/admin/login',
     summary: 'Sign in to Admin and Knowledge on the deployed sandbox site',
-    details: 'Checks the email against CONSOLE_EMAIL (unset = paras@ziphire.in, any case) and the password against CONSOLE_PASSWORD, then sets the poa_console cookie for 12 hours (src/lib/console-auth.ts). A wrong pair waits 0.8 s. Development: answers signed_in without checking (no sign-in there). 404 when the console is off (production without CONSOLE_PASSWORD, or not the sandbox).',
+    details: 'Checks the email against CONSOLE_EMAIL (any case) and the password against CONSOLE_PASSWORD, then sets the poa_console cookie for 12 hours (src/lib/console-auth.ts). A wrong pair waits 0.8 s. Development: answers signed_in without checking (no sign-in there). 404 when the console is off (production without CONSOLE_EMAIL or CONSOLE_PASSWORD, or not the sandbox).',
     body: [{ name: 'email', type: 'string', required: true, note: 'CONSOLE_EMAIL' }, { name: 'password', type: 'string', required: true, note: 'CONSOLE_PASSWORD' }],
     response: '{ "signed_in": true }', errors: ['401 wrong_credentials', '404 not_found'],
   }),

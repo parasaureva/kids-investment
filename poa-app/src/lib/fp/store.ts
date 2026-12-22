@@ -46,7 +46,7 @@ async function mergeBankAccount(col: Collection, data: Record<string, unknown>, 
   return { data, set, before: target, match }
 }
 
-/** The Admin API (/api/admin): off in production unless CONSOLE_PASSWORD is set (src/proxy.ts asks for the email + password sign-in). Sandbox only. */
+/** The Admin API (/api/admin): off in production unless CONSOLE_EMAIL and CONSOLE_PASSWORD are set (src/proxy.ts asks for that sign-in). Sandbox only. */
 // connection(): decide per request, not once at build time (cacheComponents would otherwise prerender a GET route
 // with the build's settings, where CONSOLE_PASSWORD isn't set).
 export async function consoleGuard() {
