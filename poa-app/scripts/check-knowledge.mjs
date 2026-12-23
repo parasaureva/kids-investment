@@ -43,8 +43,6 @@ for (const file of code) {
   // src/lib/db.ts: tlsWith('FUNDS_TLS_CA_FILE') reads that path, or FUNDS_TLS_CA (the certificate text)
   for (const m of src.matchAll(/tlsWith\(\s*'([A-Z0-9_]+)_FILE'/g)) { read.add(`${m[1]}_FILE`); read.add(m[1]) }
 }
-// Keys the ONDC key script writes into .env.local
-for (const m of readFileSync(join(root, 'scripts/ondc-keys.mjs'), 'utf8').matchAll(/\b(ONDC_[A-Z_]+)\b/g)) read.add(m[1])
 const envSrc = readFileSync(join(root, 'src/lib/knowledge/env.ts'), 'utf8')
 const envDoc = new Set([...envSrc.matchAll(/\bv\('([A-Z][A-Z0-9_]+)'|\balt: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1] ?? m[2]))
 // NOT_LISTED in env.ts: read by the code, but nothing to set (defaults, set by Vercel, script-only)

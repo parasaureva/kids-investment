@@ -10,10 +10,10 @@ import { proofTypes } from './fp/folio'
 import { lookupPrefill, wipeLookupData } from './lookups'
 
 // Phase 1: after KYC and the bank check, set the investor up on FinPrim, so orders can be placed. Every FinPrim
-// object is saved by src/lib/fp/store.ts:
+// object but the phone and email is saved by src/lib/fp/store.ts:
 //   investor profile   POST /v2/investor_profiles      → poa_user_data.investor_profiles  { fp_id, user_id, data }
-//   phone number       POST /v2/phone_numbers          → poa_user_data.phone_numbers
-//   email address      POST /v2/email_addresses        → poa_user_data.email_addresses
+//   phone number       POST /v2/phone_numbers          → poa_user_data.users.finprim_contact.phone_id (only the id)
+//   email address      POST /v2/email_addresses        → poa_user_data.users.finprim_contact.email_id, email
 //   address            POST /v2/addresses              → poa_user_data.addresses
 //   nominee            POST /v2/related_parties        → poa_user_data.related_parties
 //     or no nominee                                    → poa_app.consents (type nominee_opt_out)
@@ -38,6 +38,9 @@ async function save(key: string, data: unknown, userId: ObjectId) {
   return objects[0] as Record<string, unknown> & { id: string }
 }
 
+/** The user's phone and email on FinPrim: the ids the investment account's folio defaults need, and the email registered there. */
+type FpContact = { phone_id?: string; email_id?: string; email?: string }
+
 /** The user's records on FinPrim so far (each one the latest saved). */
 export async function records(user: Row) {
   const ud = await userDataDb()
@@ -50,14 +53,16 @@ export async function records(user: Row) {
   const pid = profile?.fp_id as string | undefined
   const of = (col: string, field = 'data.profile') =>
     pid ? ud.collection(col).findOne({ [field]: pid }, { sort: { updated_at: -1 } }) : Promise.resolve(null)
-  const [phone, email, address, nominee, fpBank, account, appBank, optOut] = await Promise.all([
-    of('phone_numbers'), of('email_addresses'), of('addresses'), of('related_parties'),
+  const [contact, address, nominee, fpBank, account, appBank, optOut] = await Promise.all([
+    // Read again, not taken from `user`: createProfile may have just added the ids.
+    ud.collection('users').findOne({ _id: user._id }, { projection: { finprim_contact: 1 } }).then((u) => (u?.finprim_contact ?? {}) as FpContact),
+    of('addresses'), of('related_parties'),
     pid ? ud.collection('bank_accounts').findOne({ 'data.profile': pid, fp_id: { $exists: true } }, { sort: { updated_at: -1 } }) : null,
     of('investment_accounts', 'data.primary_investor'),
     user.default_bank_account_id ? ud.collection('bank_accounts').findOne({ _id: user.default_bank_account_id, user_id: user._id }) : null,
     (await userDataDb()).collection('consents').findOne({ user_id: user._id, type: 'nominee_opt_out' }),
   ])
-  return { profile, phone, email, address, nominee, fpBank, account, appBank, optOut }
+  return { profile, contact, address, nominee, fpBank, account, appBank, optOut }
 }
 
 /** Which onboarding screen comes next. */
@@ -65,7 +70,7 @@ export function nextOf(user: Row, r: Awaited<ReturnType<typeof records>>): Step 
   if (r.account) return 'done'
   if (user.kyc_status !== 'VERIFIED') return 'kyc'
   if (r.appBank?.verification_status !== 'verified') return 'bank'
-  if (!r.profile || !r.phone || !r.email) return 'details'
+  if (!r.profile || !r.contact.phone_id || !r.contact.email_id) return 'details'
   if (!r.address) return 'address'
   if (!r.nominee && !r.optOut) return 'nominee'
   return 'finish'
@@ -170,12 +175,16 @@ export async function createProfile(user: Row, d: Details, ip: string | null) {
     r = await records(user)
   }
   const profile = r.profile!.fp_id as string
-  if (!r.phone) {
-    await save('phone-numbers', await fp('POST', '/v2/phone_numbers', { userId: uid, json: { profile, isd: '91', number: user.phone, belongs_to: d.phone_belongs_to } }), uid)
+  const users = (await userDataDb()).collection('users')
+  if (!r.contact.phone_id) {
+    const p = await fp<{ id: string }>('POST', '/v2/phone_numbers', { userId: uid, json: { profile, isd: '91', number: user.phone, belongs_to: d.phone_belongs_to } })
+    await users.updateOne({ _id: uid }, { $set: { 'finprim_contact.phone_id': p.id, updated_at: new Date() } })
   }
-  if (!r.email) {
-    await save('email-addresses', await fp('POST', '/v2/email_addresses', { userId: uid, json: { profile, email: d.email, belongs_to: d.email_belongs_to } }), uid)
-    if (!user.email) await (await userDataDb()).collection('users').updateOne({ _id: uid }, { $set: { email: d.email, updated_at: new Date() } })
+  if (!r.contact.email_id) {
+    const e = await fp<{ id: string }>('POST', '/v2/email_addresses', { userId: uid, json: { profile, email: d.email, belongs_to: d.email_belongs_to } })
+    await users.updateOne({ _id: uid }, { $set: {
+      'finprim_contact.email_id': e.id, 'finprim_contact.email': d.email, ...(user.email ? {} : { email: d.email }), updated_at: new Date(),
+    } })
   }
 }
 
@@ -218,7 +227,7 @@ export async function createNominee(user: Row, n: Nominee) {
   const { r, profile, uid } = await needProfile(user)
   if (r.nominee) return
   const mine = {
-    email: r.email?.data?.email as string, phone: { isd: '91', number: user.phone as string },
+    email: r.contact.email as string, phone: { isd: '91', number: user.phone as string },
     address: r.address ? (({ line1, line2, line3, city, state, postal_code, country }) => ({ line1, line2, line3, city, state, postal_code, country }))(r.address.data) : undefined,
   }
   const contact = (c: Contact | undefined, who: string) => {
@@ -285,7 +294,7 @@ export async function finish(user: Row, visibility: Visibility = 'show_all_nomin
   }
 
   const folio: Record<string, unknown> = {
-    communication_email_address: r.email!.fp_id, communication_mobile_number: r.phone!.fp_id,
+    communication_email_address: r.contact.email_id, communication_mobile_number: r.contact.phone_id,
     communication_address: r.address!.fp_id, payout_bank_account: r.fpBank.fp_id,
   }
   if (r.nominee) {
@@ -320,8 +329,8 @@ export async function onboardingView(user: Row) {
         tax_countries: (['first', 'second', 'third', 'fourth'] as const)
           .map((o) => (d(r.profile)![`${o}_tax_residency`] as { country?: string } | null)?.country).filter(Boolean),
       },
-      phone: d(r.phone) && { id: r.phone!.fp_id, number: d(r.phone)!.number, belongs_to: d(r.phone)!.belongs_to ?? null },
-      email: d(r.email) && { id: r.email!.fp_id, email: d(r.email)!.email, belongs_to: d(r.email)!.belongs_to ?? null },
+      phone: r.contact.phone_id ? { id: r.contact.phone_id, number: user.phone as string } : null,
+      email: r.contact.email_id ? { id: r.contact.email_id, email: r.contact.email ?? null } : null,
       address: d(r.address) && { id: r.address!.fp_id, line1: d(r.address)!.line1, city: d(r.address)!.city, state: d(r.address)!.state, postal_code: d(r.address)!.postal_code },
       nominee: d(r.nominee) && { id: r.nominee!.fp_id, name: d(r.nominee)!.name, relationship: d(r.nominee)!.relationship },
       nominee_opt_out: Boolean(r.optOut),

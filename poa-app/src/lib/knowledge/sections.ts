@@ -8,7 +8,7 @@ export const SECTIONS = [
   { slug: 'api', title: 'API endpoints', icon: 'file', blurb: 'Every route of this app: request, response, errors, calls' },
   { slug: 'env', title: 'Env variables', icon: 'shield', blurb: 'Every setting you need to fill in, and whether it is set here' },
   { slug: 'databases', title: 'Databases', icon: 'bars', blurb: 'Every database and collection, and which step writes it' },
-  { slug: 'external', title: 'External APIs', icon: 'refresh', blurb: 'Cybrilla POA, FinPrim, Lookups, ONDC' },
+  { slug: 'external', title: 'External APIs', icon: 'refresh', blurb: 'Cybrilla POA, FinPrim, Lookups' },
   { slug: 'testing', title: 'Testing', icon: 'play', blurb: 'Sandbox test numbers, PANs, bank accounts' },
   { slug: 'runbook', title: 'Runbook', icon: 'clock', blurb: 'Set the app up on your machine, the nightly cron explained, common jobs' },
 ] as const satisfies readonly { slug: string; title: string; icon: IconName; blurb: string }[]

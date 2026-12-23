@@ -73,7 +73,21 @@ export async function findOwnAccount(userId: ObjectId, id: string) {
   return account
 }
 
+/**
+ * The user changed their PAN or name before KYC was verified. The ₹1 check compares the account with those, so earlier
+ * checks no longer count: the accounts become `failed` (details_changed) and have to be added and verified again.
+ */
+export async function dropBankChecks(userId: ObjectId) {
+  const db = await userDataDb()
+  const now = new Date()
+  await db.collection('users').updateOne({ _id: userId }, { $set: { default_bank_account_id: null, updated_at: now } })
+  await db.collection('bank_accounts').updateMany({ user_id: userId, verification_status: { $in: ['verified', 'pending'] } }, {
+    $set: { verification_status: 'failed', verification_code: 'details_changed', verification_reason: null, verified_at: null, is_default: false, updated_at: now },
+  })
+}
+
 const NEXT: Record<string, string | null> = {
+  details_changed: 'You changed your PAN details, so add and verify your bank account again',
   bank_verification_failed: 'Verification failed. Check the details or add another account',
   bank_account_proof_required: 'Upload a bank proof (cancelled cheque / statement): POST /api/bank-accounts/{id}/proof',
   low_confidence: "The account holder name doesn't match your PAN name. Add an account in your own name",

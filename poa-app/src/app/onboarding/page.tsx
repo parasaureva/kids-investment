@@ -2,9 +2,8 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { api, errorText, fieldErrors, onboardingPath, useMe } from '@/lib/client'
-import { Button, Check, ChoiceChips, Loading, Note, Screen, SelectField, Spinner, Steps, TextField, type Option } from '@/components/ui'
+import { Button, Check, ChoiceChips, DoFirst, Loading, Note, Screen, SelectField, Spinner, Steps, TextField, type Option } from '@/components/ui'
 import { GENDER, INCOME, OCCUPATION, PEP, RELATIONSHIP, WEALTH, opts } from '@/lib/options'
 
 // After KYC and the bank check: set the investor up on FinPrim, one screen per step.
@@ -21,8 +20,8 @@ type View = {
   has_about: boolean
   done: {
     profile: { id: string; name: string; occupation: string; country_of_birth: string | null; tax_countries: string[] } | null
-    phone: { id: string; number: string; belongs_to: string | null } | null
-    email: { id: string; email: string; belongs_to: string | null } | null
+    phone: { id: string; number: string } | null
+    email: { id: string; email: string | null } | null
     address: { id: string; line1: string; city: string; state: string; postal_code: string } | null
     nominee: { id: string; name: string; relationship: string } | null
     nominee_opt_out: boolean
@@ -59,7 +58,6 @@ const age = (dob: string) => {
 const flat = (e: unknown) => Object.fromEntries(Object.entries(fieldErrors(e)).map(([k, v]) => [k, v[0]]))
 
 export default function OnboardingPage() {
-  const router = useRouter()
   const { me, reload } = useMe()
   const [view, setView] = useState<View | null>(null)
   const [countries, setCountries] = useState<Option[] | null>(null)
@@ -70,11 +68,6 @@ export default function OnboardingPage() {
     api<{ rows: { api_value: string; description: string }[] }>('/api/reference/ref_country')
       .then((r) => setCountries(r.rows.map((x) => ({ value: x.api_value, label: x.description }))), (e) => setError(errorText(e)))
   }, [])
-
-  // KYC or the bank check isn't finished: go back to it.
-  useEffect(() => {
-    if (me && view && (view.next === 'kyc' || view.next === 'bank')) router.replace(view.next === 'bank' ? '/bank' : onboardingPath(me))
-  }, [me, view, router])
 
   /** Posts a step; `then` posts the next one straight after when it is due (nominee → create the account). */
   async function post(step: string, json: unknown, then?: [string, unknown]) {
@@ -100,12 +93,16 @@ export default function OnboardingPage() {
   }, [auto, prepare.tried])
 
   if (!me || ((!view || !countries) && !error)) return <Loading />
-  if (!view || !countries) return <Screen roomy back="/funds" title="Investor details"><Note kind="error">{error}</Note></Screen>
+  if (!view || !countries) return <Screen roomy back={me.has_about ? '/about' : '/bank'} title="Investor details"><Note kind="error">{error}</Note></Screen>
+
+  // The nominee is saved on FinPrim, which needs a verified KYC and bank account.
+  if (view.next === 'kyc') return <DoFirst title="Nominee" back={me.has_about ? '/about' : '/bank'} text="Your KYC has to be verified before you add a nominee." href={onboardingPath(me)} label="Continue with KYC" />
+  if (view.next === 'bank') return <DoFirst title="Nominee" back="/bank" text="Verify your bank account before you add a nominee." href="/bank" label="Go to bank account" />
 
   const i = STEPS.indexOf(view.next)
   const preparing = auto && (!prepare.tried || prepare.busy)
   return (
-    <Screen roomy back="/funds" title={TITLE[view.next] ?? 'Investor details'}>
+    <Screen roomy back={me.has_about ? '/about' : '/bank'} title={TITLE[view.next] ?? 'Investor details'}>
       {/* With About you answered, the nominee is page 2 of 2 (page 1 is /about); otherwise the older four steps. */}
       {view.has_about ? (view.next === 'nominee' && <Steps total={2} current={2} />) : (i >= 0 && <Steps total={STEPS.length} current={i + 1} />)}
       {preparing && <div className="center"><Spinner /><h2>Setting up your investor account…</h2></div>}

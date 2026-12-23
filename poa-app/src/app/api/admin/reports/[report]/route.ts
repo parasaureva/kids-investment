@@ -3,10 +3,9 @@ import { fpRaw } from '@/lib/finprim'
 import { resourceByKey } from '@/lib/fp/catalog'
 import { consoleGuard } from '@/lib/fp/store'
 import { reportRows, reportRuns, reportStored, saveReportRun } from '@/lib/fp/reports'
-import { runKycReport } from '@/lib/fp/kyc-report'
 
 // Admin → Reports → one report (src/components/admin/ReportConsole.tsx). <report> is a catalog resource with a report
-// (src/lib/fp/catalog.ts), e.g. order-status or kyc-report. Admin only (same access as the rest of /api/admin).
+// (src/lib/fp/catalog.ts), e.g. purchase-list. Admin only (same access as the rest of /api/admin).
 type Ctx = { params: Promise<{ report: string }> }
 
 async function reportOf(ctx: Ctx) {
@@ -27,21 +26,12 @@ export const GET = handle(async (req: Request, ctx: Ctx) => {
   return ok({ runs, run_id: runId, rows: runId ? await reportRows(resource, runId) : [], collection: resource.collection ?? null })
 })
 
-// POST { body: filters } — runs the report once (FinPrim's endpoint, or the app's own KYC report) and saves its rows
+// POST { body: filters } — runs the report once on FinPrim and saves its rows
 // in poa_reports. Returns { report_run, request, status, ms, response, collection }.
 export const POST = handle(async (req: Request, ctx: Ctx) => {
   const { resource, op } = await reportOf(ctx)
   const input = (await req.json().catch(() => ({}))) as { body?: Record<string, unknown> }
   const filters = input.body ?? {}
-
-  if (resource.report!.source === 'app') {
-    const started = Date.now()
-    const data = await runKycReport(filters as Parameters<typeof runKycReport>[0])
-    return ok({
-      report_run: await saveReportRun(resource, data, null), request: { method: 'POST', path: '(built by this app from poa_app)', body: filters },
-      status: 200, ms: Date.now() - started, response: data, collection: resource.collection ?? null,
-    })
-  }
 
   const r = await fpRaw(op.method, op.path, { json: filters })
   const success = r.status >= 200 && r.status < 300

@@ -1,7 +1,7 @@
 # POA app — backend for onboarding on Cybrilla POA
 
 Phone OTP login → browse mutual funds → KYC when the user wants to invest → bank account → ready to invest.
-Next.js (App Router, TypeScript) + MongoDB. Screens and the order flow (ONDC `/select`, `/init`, `/confirm`) come next.
+Next.js (App Router, TypeScript) + MongoDB. Orders, SIPs and mandates go through FinPrim.
 
 **Start here: the Knowledge tab** (navbar → Knowledge, `/knowledge`; same password as Admin on the deployed site) has
 the status of every feature, the user flow step by step, every API endpoint, every env variable, the databases, test data
@@ -34,7 +34,7 @@ Also: `GET /api/me` (user + stage + next step), `POST /api/auth/logout`, `GET /a
 
 **Payment method:** POA has no API to set one up on its own. The bank is verified here, and the preferred mode
 (NETBANKING / UPI) is stored with netbanking / eNACH support from `ref_bank_master`. Netbanking / UPI is chosen per
-order in `/select` → `/init`; UPI Autopay / eNACH mandates are created during the first SIP order (`/confirm`) (old ONDC flow; the FinPrim SIP flow is below).
+order; SIPs are paid from a UPI Autopay mandate (see SIPs below).
 
 **KYC decision** (from `readiness.code`, per
 [kyc-forms#note-on-kyc-form-reviewing-the-investors-eligibility](https://poa.cybrilla.com/docs/additional-apis/kyc-forms#note-on-kyc-form-reviewing-the-investors-eligibility)):
@@ -62,8 +62,8 @@ Four databases on the same cluster:
 
 | Database | What's in it |
 |---|---|
-| **`poa_user_data`** (`USER_DATA_DB`) | The investor's details: `users`, `consents`, `lookups`, `pre_verifications` (KYC checks), `kyc_details` (KYC forms), `bank_accounts`, `investor_profiles`, `email_addresses`, `phone_numbers`, `addresses`, `related_parties` (nominees), `investment_accounts`. Named without the `fp_` prefix |
-| **`poa_app`** (`APP_DB`) | The app: OTPs, sessions, POA logs, ONDC orders, FinPrim orders / plans / payments / mandates |
+| **`poa_user_data`** (`USER_DATA_DB`) | The investor's details: `users`, `consents`, `lookups`, `pre_verifications` (KYC checks), `kyc_details` (KYC forms), `bank_accounts`, `investor_profiles`, `addresses`, `related_parties` (nominees), `investment_accounts`. Named without the `fp_` prefix |
+| **`poa_app`** (`APP_DB`) | The app: OTPs, sessions, POA logs, FinPrim orders / plans / payments / mandates |
 | **`poa_reports`** (`REPORTS_DB`) | FinPrim report rows (`fp_report_*`) |
 | **`poa_references`** (`REFERENCES_DB`) | The `ref_*` tables built from the POA docs (dropdowns + validation). Built and loaded by `master-db/` (`npm run refs:seed`), not by setup-db. See [master-db/README.md](master-db/README.md) |
 
@@ -74,13 +74,13 @@ collections moved here from `poa_app` on 22 Dec 2026 (`scripts/move-user-collect
 
 | Table | What it stores | Source |
 |---|---|---|
-| `users` | phone, onboarding_stage, kyc_status, PAN, name, DOB, email, latest check / form ids, default bank (an id in `poa_user_data.bank_accounts`) | ours |
+| `users` | phone, onboarding_stage, kyc_status, PAN, name, DOB, email, latest check / form ids, default bank (an id in `poa_user_data.bank_accounts`), `finprim_contact` (ids of the phone and email on FinPrim, and the email registered there) | ours |
 | `kyc_details` | POA KYC form: status, fields sent, fields_needed, DigiLocker + e-sign links | [kyc-forms](https://poa.cybrilla.com/docs/additional-apis/kyc-forms#kyc-form-object-parameters) |
 | `consents` | exact consent text + version, accepted_at, IP (one row per user/type/version) | ours |
 | `pre_verifications` | KYC readiness / PAN / name / DOB results, or bank check results | [pre-verifications](https://poa.cybrilla.com/docs/additional-apis/pre-verifications#pre-verification-object-parameters) |
 | `lookups` | one row per Cybrilla lookup: type, lookup id, phone, status, consent time; fetched details only encrypted (`data_enc`), wiped when sign-up ends or after 7 days; unique per type + phone | [lookups](https://poa.cybrilla.com/docs/additional-apis/lookups) |
 | `bank_accounts` | one per bank account: the app's fields (encrypted number, IFSC, type, penny-drop result, preferred payment mode, netbanking / eNACH support) and FinPrim's copy (`fp_id`, `data`) | [bank-account-hash](https://poa.cybrilla.com/docs/additional-apis/pre-verifications#bank-account-hash), [Bank Accounts](https://fintechprimitives.com/docs/api/cybrillapoa/#bank-accounts) |
-| `investor_profiles`, `email_addresses`, `phone_numbers`, `addresses`, `related_parties` | FinPrim's object (`fp_id`, `user_id`, `data`), saved when the app makes or fetches it |
+| `investor_profiles`, `addresses`, `related_parties` | FinPrim's object (`fp_id`, `user_id`, `data`), saved when the app makes or fetches it |
 | `investment_accounts` | FinPrim's MF investment account (`data`: investors and PANs, holding pattern, `folio_defaults` = the email, phone, address, payout bank account and nominees used for its folios) | [MF Investment Accounts](https://fintechprimitives.com/docs/api/cybrillapoa/#mf-investment-accounts) | [API reference](https://fintechprimitives.com/docs/api/cybrillapoa/) |
 
 **`bank_accounts`: one document per bank account.** It replaced `bank_account_info` (accounts added in the app) and
@@ -138,32 +138,18 @@ It warns when a scheduled run didn't happen. Jobs are listed in `src/lib/cron-jo
 The Admin pages (`src/app/admin/(panel)/`) use the app's usual screen and navbar with Cron Jobs | Reports tabs (`src/components/admin/AdminShell.tsx`, `.adm` styles in globals.css).
 **Admin → Reports** (`/admin/reports`): **Overview** lists every report endpoint and **Test all** calls each once
 (`POST /api/admin/reports/check`, `src/lib/report-check.ts`; saves no report rows). Each report also has its own page there
-(`?r=purchase-list` …): `POST /api/admin/reports/<report>` runs it and saves its rows in `poa_reports`, `GET` reads them back. Tested 21 Dec 2026: 9
-of 10 answer. Investor list returns 404 "Route Not Found" on the cybrillapoa gateway. The three returns reports need an
+(`?r=purchase-list` …): `POST /api/admin/reports/<report>` runs it and saves its rows in `poa_reports`, `GET` reads them back. Tested 21 Dec 2026: 8
+of 9 answer. Investor list returns 404 "Route Not Found" on the cybrillapoa gateway. The three returns reports need an
 `mf_investment_account` and have no page yet.
 Needs `CRON_SECRET` in Vercel's environment (Vercel sends it as `Authorization: Bearer …`); without it the route refuses every call.
 
 `onboarding_stage`: PHONE_VERIFIED → KYC_STARTED → KYC_SUBMITTED → KYC_VERIFIED → READY (only moves forward).
 Only READY users may invest (`can_invest` in `/api/me`).
 
-### Order tables (ONDC; created now, filled from build step 2 onwards)
-
-| Table | One row per | Filled by |
-|---|---|---|
-| `orders` | ONDC order (SIP instalments = child orders via `parent_order_id`) | our `/select`; `on_init` (POA order id, quote), `on_confirm`, `on_status` (status) |
-| `order_items` | scheme plan in an order | `on_select`, `on_status` (units, NAV) |
-| `order_fulfillments` | transaction: lumpsum, SIP, instalment, redemption… | `on_select`, `on_status` (state, folio) |
-| `order_payments` | payment attempt or redemption payout | `on_init`, `on_confirm` (UPI link), `on_status` (PAID / FAILED), `on_update` (retry) |
-| `order_history` | every status change (append-only) | every callback |
-| `order_forms` | new-folio / KYC / DigiLocker / e-sign form during `/select` | `on_select`, `/ondc/form-callback` |
-| `mandates` | UPI Autopay / eNACH mandate | `on_confirm`, `on_status` |
-| `poa_catalog` | scheme plan in POA's catalog (ISIN → POA item id) | `on_search` |
-| `ondc_messages` | every signed request and callback, in full | every call |
-
 ## Sign-up pages (22 Dec 2026)
 
-Login (mobile + two optional "Fetch my details" boxes + OTP) → confirm PAN / name / DOB (`/kyc`, pre-filled; starts the
-KYC check) → bank (`/bank`, pre-filled, ₹1 check; the KYC check runs meanwhile) → KYC result (`/kyc/checking`) →
+Login (mobile + two optional "Fetch my details" boxes + OTP) → confirm PAN / name / DOB (`/kyc`, pre-filled) →
+KYC check (`/kyc/checking`) → bank (`/bank`, pre-filled; the ₹1 check is only simulated in the sandbox) →
 **page 1: About you** (`/about`) → KYC form only if not KYC-registered (signature, DigiLocker, e-sign) →
 **page 2: Nominee** (`/onboarding`) → investment account created → ready. The order lives in `onboardingPath()`
 (`src/lib/client.ts`). Every field that "Fetch my details" filled is marked "Fetched for you" and stays editable. The PAN and bank screens
@@ -207,9 +193,7 @@ Cybrilla's rules and how they're met:
 - Encrypted at rest, only for onboarding: `data_enc` (AES-256-GCM, `DATA_ENCRYPTION_KEY`), wiped (`wiped_at`) when the
   investment account is created or 7 days after the fetch; logs keep `[redacted]` in place of names, DOB, addresses.
 
-**Sandbox simulator** (`src/lib/lookup-sandbox.ts`): until Cybrilla enables the Lookup APIs for us, sandbox mobile numbers
-ending in `3751` (KYC-registered PAN `????P3751?`), `3753` (needs the KYC form, `????P3753?`) or `0000` (nothing found)
-get made-up answers shaped like Cybrilla's, no call made (rows have `simulated: true`). Each number works once.
+**Sandbox:** every mobile number goes to Cybrilla, which answers with test data (since 23 Dec 2026). Each number works once.
 
 Go-live: sponsor-AMC approval, the Lookup addendum with Cybrilla, and Cybrilla's review of these screens.
 Set up the collection with `node scripts/setup-db.mjs --only=lookups,consents,users`.
@@ -251,37 +235,41 @@ the plan turns `cancelled` a few seconds later, so the SIP page re-checks every 
 - `otp_requests` / `consents`: the OTP and consent, using the order's `order_consent` purpose and type.
 - `poa_api_logs`: every call.
 
-## Orders on ONDC (build step 1 done: signing, callbacks, message log)
+## Holdings, redemption and SWP (Phase 4) — `src/lib/holdings.ts`, `redemptions.ts`, `swps.ts`
 
-All calls are signed POSTs. POA replies ACK at once; the real answer comes later to our `/ondc/on_<action>`.
-
-| Step | We call POA | POA calls us | Result |
+| Step | Screen | App endpoint | FinPrim call |
 |---|---|---|---|
-| Catalog | `/search` | `/ondc/on_search` | schemes, ISIN → item id, allowed transaction types |
-| Select | `/select` | `/ondc/on_select` | folio options, forms needed, payment options |
-| Init | `/init` | `/ondc/on_init` | POA order id, quote (amount + stamp duty) |
-| Confirm | `/confirm` | `/ondc/on_confirm` | order ACCEPTED, payment link / UPI URI |
-| Pay / process | `/status` (optional) | `/ondc/on_status` | payment PAID, units allotted, folio |
-| Retry payment | `/update` | `/ondc/on_update` | new payment link |
+| Holdings | `/holdings` | `GET /api/holdings` (live, not stored; also lists paid purchases not allotted yet) | `GET /api/oms/investment_accounts/:old_id/holdings` |
+| Redemption limits | `/redeem/[isin]` | `GET /api/redemptions/limits/[isin]` | Fund Scheme V2 `withdrawal` threshold + holdings |
+| Redeem | `/redeem/[isin]` | `POST /api/redemptions` `{isin, folio_number, amount \| units \| all: true}` | `POST /v2/mf_redemptions` → under_review → pending |
+| Consent | `/redemptions/[id]` | `POST /api/redemptions/[id]/otp`, `…/confirm` `{otp}` | `PATCH /v2/mf_redemptions {state: confirmed, consent}` → submitted → successful |
+| List / one | `/holdings`, `/redemptions/[id]` | `GET /api/redemptions`, `GET /api/redemptions/[id]` | `GET /v2/mf_redemptions/:id` |
+| SWP limits | `/redeem/[isin]?mode=swp` | `GET /api/swps/limits/[isin]` | Fund Scheme V2 `swp` threshold (monthly) + holdings |
+| Start an SWP | `/redeem/[isin]?mode=swp` | `POST /api/swps` `{isin, folio_number, amount, installment_day, number_of_installments}` | `POST /v2/mf_redemption_plans` → created → review_completed |
+| Consent | `/swps/[id]` | `POST /api/swps/[id]/otp`, `…/confirm` `{otp}` | `PATCH /v2/mf_redemption_plans {state: confirmed, consent}` → active |
+| List / one with instalments | `/holdings`, `/swps/[id]` | `GET /api/swps`, `GET /api/swps/[id]` | `GET /v2/mf_redemption_plans/:id`, `GET /v2/mf_redemptions?plan=` |
+| Skip / cancel | `/swps/[id]` | `POST /api/swps/[id]/skip` `{from, to}`, `POST /api/swps/[id]/cancel` | `…/:id/skip_instructions`, `…/:id/cancel` |
 
-Docs: [POA API](https://poa.cybrilla.com/docs/api) · [signing](https://github.com/ONDC-Official/developer-docs/blob/main/registry/signing-verification.md) ·
-[onboarding](https://github.com/ONDC-Official/developer-docs/blob/main/registry/Onboarding%20of%20Participants.md) ·
-[states](https://github.com/ONDC-Official/ONDC-FIS-Specifications/blob/release-FIS14-2.1.0/api/components/docs/lifecycle-and-states.md)
+The OTP step on both pages is `src/components/OtpConfirm.tsx`. The consent wording is in `src/lib/consent-text.ts`, shown on every
+order, SIP, redemption and SWP screen and saved as shown.
 
-Code: `src/lib/ondc/` — `sign.ts` (Ed25519 + BLAKE-512), `verify.ts` + `registry.ts` (check incoming signatures),
-`context.ts`, `client.ts` (send + log), `handlers.ts` (what callbacks change), `messages.ts` (`ondc_messages`).
-Routes: `POST /ondc/[action]`, `POST /ondc/on_subscribe`, `GET /ondc-site-verification.html`, `GET /ondc/form-callback`.
+**Stored (no new collections):** redemptions and SWP instalments (`data.plan` = the SWP) in `poa_app.fp_redemptions`, SWPs in
+`poa_app.fp_redemption_plans`, the OTP in `poa_app.otp_requests`, the consent in `poa_user_data.consents` (`order_consent`,
+version 2026-12-23, which also covers redemptions and SWPs), every call in `poa_app.poa_api_logs`.
 
-**Lumpsum order screens (built):** `/funds/[isin]` Invest → `/invest/[isin]` (amount, UPI / netbanking) →
-`/orders/[id]` (status, review quote, forms) → `/orders/[id]/pay` (UPI app buttons on phones, QR on desktop, netbanking link) · `/orders` (list).
-APIs: `POST/GET /api/orders`, `GET/DELETE /api/orders/[id]`, `POST /api/orders/[id]/resume | confirm | retry-payment | refresh`,
-`GET /api/orders/limits/[isin]`, `POST /api/catalog/sync` (→ `/search`). ONDC payloads: `src/lib/ondc/fis14.ts` (lines marked CHECK
-need confirming with Cybrilla). Until the ONDC_* settings are filled in, orders stay as drafts and nothing is sent.
+**Tested 23 Dec 2026:** the whole flow, endpoints and screens, against a local stand-in for FinPrim written from its docs, not against FinPrim itself.
+No sandbox purchase has reached `successful`, so there is no folio to sell from, and `POST /api/oms/simulate/orders/:id`
+answers "ONDC gateway orders can't be simulated". With a made-up folio the sandbox answers `invalid_folio` to both creates.
+Still to prove on FinPrim: a holdings answer with units, confirm, instalments, skip (the docs say skipping is for purchase
+plans "currently", though they list the redemption plan path) and cancel.
 
-**Before the first real order** (outside the code):
-1. A public HTTPS domain = `ONDC_SUBSCRIBER_ID` (localhost can't receive callbacks; a tunnel works for testing).
-2. `node scripts/ondc-keys.mjs`, then register on portal.ondc.org (pre-prod) and `POST {registry}/ondc/subscribe` as a buyer (`ops_no: 1`).
-3. From Cybrilla: POA `ONDC_BPP_ID` / `ONDC_BPP_URI` (Service Enablement Form), plus your ARN and EUIN.
+## Lumpsum orders (FinPrim) — `src/lib/purchases.ts`
+
+`/funds/[isin]` Invest → `/invest/[isin]` (amount) → `/orders/[id]` (OTP consent, UPI payment, status) · `/orders` (list).
+APIs: `POST/GET /api/orders`, `GET /api/orders/[id]`, `POST /api/orders/[id]/otp | confirm | cancel`,
+`GET /api/orders/limits/[isin]`, and `POST /api/orders/[id]/simulate` (sandbox). `gateway: ondc` in the FinPrim calls is
+FinPrim's name for its cybrillapoa route. The app's own ONDC code (signing, callbacks, catalog; from before the move to
+FinPrim) was never used for an order and was removed on 23 Dec 2026.
 
 ## FinPrim objects and reports
 
@@ -328,7 +316,6 @@ npm install
 cp -n .env.example .env.local   # -n never overwrites an existing .env.local; then fill it in (POA keys = CYBRILLA_PREVERIFY_* from aureva-redesign/.env)
 npm run db:setup                                      # creates the app's tables (safe to rerun, drops nothing)
 npm run refs:seed                                     # loads the poa_references tables from master-db/data (safe to rerun)
-node scripts/ondc-keys.mjs                            # adds ONDC keys to .env.local if missing
 npm run dev
 ```
 
@@ -344,8 +331,8 @@ npm run dev
   - `APP_BASE_URL`: the deployed address.
   - `FUNDS_TLS_CA` / `MFDATA_TLS_CA`: the certificate **text**, in place of the `*_TLS_CA_FILE` paths (no files on Vercel).
 - **Atlas → Network Access:** allow `0.0.0.0/0` (Vercel has no fixed IPs).
-- **Test login (on by default until an SMS provider is added):** any mobile number starting with 6–9 logs in with OTP `123456`
-  (or `TEST_LOGIN_CODE` if set), no SMS is sent, and the login screens show it. Anyone with the link can sign in as any
+- **Test login (on by default until an SMS provider is added):** any mobile number starting with 6–9 logs in with OTP `123456`,
+  no SMS is sent, and the login screens show it. Anyone with the link can sign in as any
   number, including existing users. Set `SMS_PROVIDER` (e.g. `msg91`) once real SMS sending works to turn it off.
 - **Test switches** (sandbox only, i.e. `FP_SANDBOX=true`; leave unset for real users):
   - `CONSOLE_EMAIL=…` + `CONSOLE_PASSWORD=…`: open `/admin` and `/knowledge` behind a sign-in page (`/admin/login`)

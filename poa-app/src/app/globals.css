@@ -116,7 +116,7 @@ h2 { font-size: 18px; font-weight: 600; }
 .app-nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; background: var(--surface); border-top: 1px solid var(--border); }
 .app-nav .inner { display: grid; grid-template-columns: repeat(3, 1fr); max-width: var(--wide); margin: 0 auto; }
 .app-nav .brand { display: none; }
-.app-nav a { text-align: center; padding: 12px 4px calc(16px + env(safe-area-inset-bottom)); font-size: 12px; color: var(--text-dim); text-decoration: none; }
+.app-nav a { text-align: center; padding: 12px 2px calc(16px + env(safe-area-inset-bottom)); font-size: 11px; color: var(--text-dim); text-decoration: none; }
 .app-nav a.on { color: var(--text); font-weight: 600; }
 
 .steps { display: flex; gap: 6px; }
@@ -222,7 +222,7 @@ details.card summary { cursor: pointer; color: var(--text-dim); }
 .timeline li { display: flex; flex-direction: column; gap: 2px; padding-left: 12px; border-left: 2px solid var(--border); }
 .qr-box { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px; border-radius: var(--radius); background: #fff; color: #333; align-self: center; }
 .qr-box img { display: block; }
-.app-nav .inner { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.app-nav .inner { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: auto; justify-content: space-between; overflow-x: auto; scrollbar-width: none; }
 
 /* ── Admin → Reports: the report form and tables (src/components/admin/ReportConsole.tsx, FieldForm, DataTable, JsonPanel) ── */
 
@@ -460,7 +460,7 @@ details.card summary { cursor: pointer; color: var(--text-dim); }
 .kb-tag.secret { color: var(--warning); }
 .kb-tag.access-public { color: var(--positive); }
 .kb-tag.access-admin, .kb-tag.access-cron { color: var(--warning); }
-.kb-tag.access-partner, .kb-tag.access-browser { color: #c3a6ff; }
+.kb-tag.access-browser { color: #c3a6ff; }
 .kb-toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
 .kb-toc a { font-size: 13px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--text-dim); }
 .kb-toc a:hover { color: var(--text); }
@@ -497,7 +497,6 @@ details.card summary { cursor: pointer; color: var(--text-dim); }
 .kb-need.required { color: var(--text); font-weight: 600; }
 .kb-need.optional { color: var(--text-dim); }
 .kb-need.deploy { color: var(--warning); }
-.kb-need.ondc { color: #c3a6ff; }
 .kb-yes { color: var(--positive); font-weight: 600; }
 .kb-no { color: var(--text-dim); }
 .kb-inline { display: inline-block; margin: 0 6px 4px 0; }

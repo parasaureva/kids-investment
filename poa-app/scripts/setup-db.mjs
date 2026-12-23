@@ -1,6 +1,6 @@
 // Creates the collections, with $jsonSchema validators and indexes, in three databases:
 //   poa_user_data  the investor's details: users, consents, lookups, pre_verifications (KYC checks), kyc_details (KYC forms),
-//                  bank_accounts, investor_profiles, email_addresses, phone_numbers, addresses, related_parties, investment_accounts
+//                  bank_accounts, investor_profiles, addresses, related_parties, investment_accounts
 //   poa_app        the app: OTPs, orders, FinPrim orders / payments / SIPs / mandates, logs, cron state
 //   poa_reports    FinPrim report rows (fp_report_*)
 //   node --env-file=.env.local scripts/setup-db.mjs
@@ -47,6 +47,8 @@ const collections = {
       latest_pre_verification_id: strOrNull,
       latest_kyc_form_id: strOrNull,
       default_bank_account_id: { bsonType: ['objectId', 'null'] },
+      // Ids of the phone and email on FinPrim (used by the investment account), and the email registered there.
+      finprim_contact: { bsonType: 'object', properties: { phone_id: str, email_id: str, email: str } },
       // "Fetch my details" (/kyc/fetch): null = not offered yet, else what the user chose. Shown once.
       lookup_offer: { enum: ['fetched', 'skipped', null] },
       lookup_customer: { bsonType: ['object', 'null'] }, // details lookup consented at login, waiting for a name
@@ -197,7 +199,7 @@ const collections = {
       consent_at: date,
       completed_at: dateOrNull,
       wiped_at: dateOrNull,
-      simulated: { bsonType: 'bool' }, // answered by src/lib/lookup-sandbox.ts (sandbox test numbers), not Cybrilla
+      simulated: { bsonType: 'bool' }, // old rows only: our own test data, removed 23 Dec 2026
       created_at: date,
       updated_at: date,
     }),
@@ -217,198 +219,13 @@ const collections = {
     }),
     indexes: [],
   },
-
-  // ── Orders over ONDC (POA = seller/BPP, this app = buyer/BAP). Sources: https://poa.cybrilla.com/docs/schema ──
-
-  // 9. One ONDC order: a single scheme or a cart. SIP instalments arrive as child orders (parent_order_id).
-  orders: {
-    validator: schema(['user_id', 'transaction_id', 'kind', 'status', 'created_at', 'updated_at'], {
-      user_id: id,
-      transaction_id: str,
-      poa_order_id: strOrNull,
-      kind: oneOf('lumpsum', 'sip', 'redemption', 'switch', 'swp', 'stp', 'sip_instalment', 'swp_instalment', 'stp_instalment'),
-      status: oneOf('DRAFT', 'SELECTING', 'FORMS_PENDING', 'READY_TO_INIT', 'INITIATING', 'CREATED', 'CONFIRMING',
-        'ACCEPTED', 'REJECTED', 'CANCELLED', 'COMPLETED', 'FAILED'),
-      parent_order_id: { bsonType: ['objectId', 'null'] },
-      quote: { bsonType: ['object', 'null'] },
-      bpp_terms: { bsonType: ['object', 'null'] },
-      last_action: strOrNull,
-      last_message_id: strOrNull,
-      error: { bsonType: ['object', 'null'] },
-      created_at: date,
-      updated_at: date,
-    }),
-    indexes: [
-      [{ transaction_id: 1 }, { unique: true }],
-      [{ poa_order_id: 1 }, { unique: true, partialFilterExpression: { poa_order_id: { $type: 'string' } } }],
-      [{ user_id: 1, created_at: -1 }], [{ parent_order_id: 1 }], [{ status: 1 }],
-    ],
-  },
-
-  // 10. Scheme plans in an order (https://poa.cybrilla.com/docs/schema/item).
-  order_items: {
-    validator: schema(['order_id', 'isin', 'created_at', 'updated_at'], {
-      order_id: id,
-      poa_item_id: strOrNull,
-      scheme_item_id: strOrNull,
-      isin: str,
-      name: strOrNull,
-      amc_name: strOrNull,
-      selected: { bsonType: ['object', 'null'], description: '{ value, unit: INR | MF_UNITS }' },
-      allocated_units: { bsonType: ['double', 'decimal', 'int', 'long', 'null'] },
-      price: { bsonType: ['double', 'decimal', 'int', 'long', 'null'] },
-      nav: { bsonType: ['double', 'decimal', 'int', 'long', 'null'] },
-      nav_date: dateOrNull,
-      fulfillment_ids: { bsonType: 'array' },
-      payment_ids: { bsonType: 'array' },
-      created_at: date,
-      updated_at: date,
-    }),
-    indexes: [[{ order_id: 1 }], [{ isin: 1 }]],
-  },
-
-  // 11. Transaction per item: lumpsum, SIP registration, instalment, redemption… (https://poa.cybrilla.com/docs/schema/fulfillment).
-  order_fulfillments: {
-    validator: schema(['order_id', 'type', 'created_at', 'updated_at'], {
-      order_id: id,
-      poa_fulfillment_id: strOrNull,
-      type: oneOf('LUMPSUM', 'SIP', 'SIP_INSTALMENT', 'REDEMPTION', 'SWP', 'SWP_INSTALMENT', 'SWITCH_OUT', 'STP_OUT',
-        'STP_OUT_INSTALMENT', 'SWITCH_IN', 'STP_IN', 'STP_IN_INSTALMENT'),
-      state: { enum: ['PENDING', 'INITIATED', 'ONGOING', 'PAUSED', 'COMPLETED', 'CANCELLED', 'SUCCESSFUL', 'FAILED', null] },
-      folio_number: strOrNull,
-      schedule: { bsonType: ['object', 'null'], description: 'SIP/SWP/STP: { frequency: P1M | P1D, day_type, start, instalments }' },
-      customer: { bsonType: ['object', 'null'] },
-      agent: { bsonType: ['object', 'null'] },
-      rta_source_ref: strOrNull,
-      thresholds: { bsonType: ['object', 'null'] },
-      created_at: date,
-      updated_at: date,
-    }),
-    indexes: [[{ order_id: 1 }], [{ poa_fulfillment_id: 1 }], [{ state: 1 }]],
-  },
-
-  // 12. Payment attempts: purchase payment or redemption payout (https://poa.cybrilla.com/docs/schema/payment).
-  order_payments: {
-    validator: schema(['order_id', 'status', 'attempt', 'created_at', 'updated_at'], {
-      order_id: id,
-      poa_payment_id: strOrNull,
-      collected_by: { enum: ['BPP', 'BAP', 'CONSUMER', null] },
-      type: { enum: ['PRE_FULFILLMENT', 'ON_FULFILLMENT', null] },
-      status: oneOf('OPTION', 'CHOSEN', 'NOT-PAID', 'PAID', 'FAILED'),
-      mode: { enum: ['UPI', 'NETBANKING', 'UPI_AUTOPAY', 'NACH', null] },
-      auth: { enum: ['URI', 'COLLECT', 'EXISTING_MANDATE', 'NETBANKING', 'DEBIT_CARD', 'AADHAAR', null] },
-      amount: { bsonType: ['double', 'decimal', 'int', 'long', 'null'] },
-      currency: strOrNull,
-      url: strOrNull,
-      vpa: strOrNull,
-      mandate_id: strOrNull,
-      mandate_limit: { bsonType: ['double', 'int', 'long', 'null'] },
-      bank_account_id: { bsonType: ['objectId', 'null'] },
-      source_bank: { bsonType: ['object', 'null'] },
-      utr: strOrNull,
-      attempt: int,
-      created_at: date,
-      updated_at: date,
-    }),
-    indexes: [[{ order_id: 1, attempt: -1 }], [{ poa_payment_id: 1 }], [{ status: 1 }]],
-  },
-
-  // 13. Every state change of an order, item, fulfillment, payment or form (append-only).
-  order_history: {
-    validator: schema(['order_id', 'object', 'to', 'at'], {
-      order_id: id,
-      object: oneOf('order', 'item', 'fulfillment', 'payment', 'form'),
-      object_id: strOrNull,
-      from: strOrNull,
-      to: str,
-      action: strOrNull,
-      message_id: strOrNull,
-      note: strOrNull,
-      at: date,
-    }),
-    indexes: [[{ order_id: 1, at: 1 }]],
-  },
-
-  // 14. xinput forms during /select: new folio, KYC, DigiLocker, e-sign.
-  // https://github.com/ONDC-Official/ONDC-FIS-Specifications/blob/release-FIS14-2.1.0/api/components/docs/forms-and-redirects.md
-  order_forms: {
-    validator: schema(['order_id', 'form_id', 'status', 'created_at', 'updated_at'], {
-      order_id: id,
-      form_id: str,
-      type: strOrNull,
-      url: strOrNull,
-      mime_type: strOrNull,
-      submission_id: strOrNull,
-      status: oneOf('PENDING', 'SUBMITTED', 'FAILED', 'SUCCESS'),
-      created_at: date,
-      updated_at: date,
-    }),
-    indexes: [[{ order_id: 1 }], [{ order_id: 1, form_id: 1 }, { unique: true }]],
-  },
-
-  // 15. UPI Autopay / eNACH mandates (https://poa.cybrilla.com/docs/capabilities/upi-autopay).
-  mandates: {
-    validator: schema(['user_id', 'mode', 'status', 'created_at', 'updated_at'], {
-      user_id: id,
-      mandate_identifier: strOrNull,
-      mode: oneOf('UPI_AUTOPAY', 'NACH'),
-      limit: { bsonType: ['double', 'int', 'long', 'null'] },
-      masked_bank_account_number: strOrNull,
-      bank_account_name: strOrNull,
-      bank_name: strOrNull,
-      status: oneOf('PENDING', 'ACTIVE', 'FAILED', 'CANCELLED'),
-      first_order_id: { bsonType: ['objectId', 'null'] },
-      created_at: date,
-      updated_at: date,
-    }),
-    indexes: [[{ user_id: 1 }], [{ mandate_identifier: 1 }, { unique: true, partialFilterExpression: { mandate_identifier: { $type: 'string' } } }]],
-  },
-
-  // 16. POA catalog from /on_search: maps an ISIN to POA's item id and the fulfillment (transaction type) ids it accepts.
-  poa_catalog: {
-    validator: schema(['poa_item_id', 'updated_at'], {
-      poa_item_id: str,
-      parent_item_id: strOrNull,
-      isin: strOrNull,
-      name: strOrNull,
-      amc_name: strOrNull,
-      plan: strOrNull,
-      option: strOrNull,
-      idcw_option: strOrNull,
-      rta_identifier: strOrNull,
-      amfi_identifier: strOrNull,
-      fulfillments: { bsonType: 'array' },
-      raw: { bsonType: ['object', 'null'] },
-      updated_at: date,
-    }),
-    indexes: [[{ poa_item_id: 1 }, { unique: true }], [{ isin: 1 }]],
-  },
-
-  // 17. Every signed ONDC request we send and callback we receive (https://poa.cybrilla.com/docs/schema/context).
-  ondc_messages: {
-    validator: schema(['direction', 'action', 'created_at'], {
-      direction: oneOf('outgoing', 'incoming'),
-      action: str,
-      transaction_id: strOrNull,
-      message_id: strOrNull,
-      order_id: { bsonType: ['objectId', 'null'] },
-      http_status: { bsonType: ['int', 'null'] },
-      signature_valid: { bsonType: ['bool', 'null'] },
-      ack: { enum: ['ACK', 'NACK', null] },
-      error: strOrNull,
-      body: {},
-      response: {},
-      created_at: date,
-    }),
-    indexes: [[{ transaction_id: 1, created_at: 1 }], [{ message_id: 1 }], [{ action: 1, created_at: -1 }]],
-  },
 }
 
 // ── FinPrim objects: what FinPrim returned, one collection per resource (saved by src/lib/fp/store.ts). The ones the
-// app doesn't write (redemptions, switches, webhooks, …) were filled by the FinPrim console, removed on 22 Dec 2026. ──
+// app doesn't write (switches, webhooks, …) were filled by the FinPrim console, removed on 22 Dec 2026. ──
 // https://fintechprimitives.com/docs/api/cybrillapoa/ — `data` holds FinPrim's full object, `state` its status.
-const FP_COLLECTIONS = ['fp_partners', 'investor_profiles', 'addresses', 'phone_numbers',
-  'email_addresses', 'related_parties', 'investment_accounts', 'fp_purchases', 'fp_redemptions', 'fp_switches',
+const FP_COLLECTIONS = ['fp_partners', 'investor_profiles', 'addresses',
+  'related_parties', 'investment_accounts', 'fp_purchases', 'fp_redemptions', 'fp_switches',
   'fp_purchase_plans', 'fp_redemption_plans', 'fp_switch_plans', 'fp_plan_modifications', 'fp_folio_input_details',
   'fp_settlement_details', 'fp_mandates', 'fp_payments', 'fp_events', 'fp_webhooks']
 for (const name of FP_COLLECTIONS) {
@@ -439,7 +256,7 @@ referenceCollections.fp_funds = {
 // poa_user_data: the investor's details, named without the fp_ prefix. FinPrim bank accounts are in bank_accounts
 // (above), merged with the app's. The user, their consents, lookups and KYC are here too.
 const userCollections = {}
-for (const name of ['users', 'consents', 'lookups', 'pre_verifications', 'kyc_details', 'bank_accounts', 'investor_profiles', 'email_addresses', 'phone_numbers', 'addresses', 'related_parties', 'investment_accounts']) {
+for (const name of ['users', 'consents', 'lookups', 'pre_verifications', 'kyc_details', 'bank_accounts', 'investor_profiles', 'addresses', 'related_parties', 'investment_accounts']) {
   userCollections[name] = collections[name]
   delete collections[name]
 }
@@ -452,12 +269,10 @@ const REPORT_COLUMNS = {
   fund_scheme_category_wise_aum_summary: 'fund_category value:number',
   mf_purchase_list: 'id old_id:integer mf_investment_account folio_number state amount:number allotted_units:number purchased_amount:number purchased_price:number scheme type scheduled_on traded_on',
   mf_redemption_list: 'object id old_id:integer mf_investment_account folio_number state amount:number redeemed_units:number redeemed_amount:number redeemed_price:number failure_reason scheme type plan reversed_at scheduled_on traded_on order_reference',
-  // Built by the app (src/lib/fp/kyc-report.ts), not FinPrim: one row per user who started KYC, all text.
-  kyc_report: 'user_id phone pan name date_of_birth email onboarding_stage kyc_status readiness_status readiness_code readiness_reason pan_check name_check date_of_birth_check pre_verification_id pre_verification_status checked_at kyc_form_id kyc_form_type kyc_form_status kyc_form_reason fields_needed digilocker_status esign_status signature_provided residential_status gender marital_status father_name spouse_name occupation_type income_slab pep_details country_of_birth place_of_birth nationality_country citizenship_countries tax_residency_other_than_india aadhaar_last4 bank_account_verified user_created_at kyc_form_updated_at',
   transaction_list: 'folio_number primary_investor_name isin type amount:number units:number traded_on traded_at:number corporate_action rta_product_code rta_order_reference rta_investment_option',
 }
 // Reports saved once per value of this column (src/lib/fp/catalog.ts `unique`): a run updates the document, never copies it.
-const REPORT_UNIQUE = { mf_purchase_list: 'id', kyc_report: 'user_id' }
+const REPORT_UNIQUE = { mf_purchase_list: 'id' }
 const colType = { string: strOrNull, number: { bsonType: ['double', 'int', 'long', 'decimal', 'null'] }, integer: { bsonType: ['int', 'long', 'null'] } }
 const reportCollections = {}
 for (const [name, spec] of Object.entries(REPORT_COLUMNS)) {

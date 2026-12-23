@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { api, errorText, fieldErrors, onboardingPath, useLookupPrefill, useMe, type LookupPrefill, type Me } from '@/lib/client'
-import { Button, Check, ChoiceChips, FetchedNote, Loading, Note, Screen, SelectField, Steps, TextField } from '@/components/ui'
+import { Button, Check, ChoiceChips, DoFirst, FetchedNote, Loading, Note, Screen, SelectField, Steps, TextField } from '@/components/ui'
 import { GENDER, INCOME, OCCUPATION, PEP, WEALTH, opts } from '@/lib/options'
 
 // "About you": page 1 of 2 after the KYC check (page 2 is the nominee, /onboarding). One set of questions, answered once;
@@ -23,7 +23,6 @@ const PAYMENT = opts([['UPI', 'UPI'], ['NETBANKING', 'Netbanking']])
 const EMPTY_ADDR: Addr = { line1: '', line2: '', line3: '', postal_code: '' }
 
 export default function AboutPage() {
-  const router = useRouter()
   const { me } = useMe()
   const [view, setView] = useState<View | null>(null)
   const [error, setError] = useState('')
@@ -33,11 +32,10 @@ export default function AboutPage() {
     api<View>('/api/about').then(setView, (e) => setError(errorText(e)))
   }, [])
 
-  // Only after the KYC check: before it, the user still has to confirm PAN, name and date of birth.
-  useEffect(() => { if (me && (me.kyc_status === 'NOT_STARTED' || me.kyc_status === 'CHECKING')) router.replace(onboardingPath(me)) }, [me, router])
-
   if (!me || !fetched || (!view && !error)) return <Loading />
-  if (!view) return <Screen back="/funds" title="About you"><Note kind="error">{error}</Note></Screen>
+  // Before the KYC check has started, the user still has to confirm PAN, name and date of birth.
+  if (me.kyc_status === 'NOT_STARTED') return <DoFirst title="About you" back="/bank" text="Confirm your PAN, name and date of birth before this." href="/kyc" label="Go to PAN details" />
+  if (!view) return <Screen back="/bank" title="About you"><Note kind="error">{error}</Note></Screen>
   return <AboutForm view={view} fetched={fetched} />
 }
 
@@ -114,7 +112,7 @@ function AboutForm({ view, fetched }: { view: View; fetched: LookupPrefill }) {
   }
 
   return (
-    <Screen roomy back="/funds" title="About you">
+    <Screen roomy back="/bank" title="About you">
       <Steps total={2} current={1} />
       <form className="stack" onSubmit={(e) => { e.preventDefault(); submit() }}>
         <h1>A few details about you</h1>

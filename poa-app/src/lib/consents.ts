@@ -1,5 +1,6 @@
 import type { ObjectId } from 'mongodb'
 import { userDataDb } from './db'
+import { ORDER_CONSENT_TEXT } from './consent-text'
 
 // The exact text the user agrees to. Bump `version` whenever the wording changes; old rows keep the old text.
 export const CONSENTS = {
@@ -35,9 +36,8 @@ export const CONSENTS = {
   },
   // Agreed with an OTP on every order; FinPrim keeps the per-order record (the purchase's `consent`).
   order_consent: {
-    version: '2026-12-17',
-    text: 'I confirm the mutual fund orders I place with an OTP sent to my registered mobile number, and authorise ' +
-      'Cybrilla and its partners to process them and collect the payment from my registered bank account.',
+    version: '2026-12-23',
+    text: ORDER_CONSENT_TEXT,
   },
 } as const
 

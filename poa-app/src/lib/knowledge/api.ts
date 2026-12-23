@@ -8,7 +8,7 @@ const e = (method: Method, path: string, rest: Omit<Endpoint, 'method' | 'path'>
 
 export const GROUPS = [
   'Login', 'Fetch my details', 'KYC check', 'KYC form', 'About you', 'Bank account', 'Investor account', 'Funds', 'Orders (lumpsum)',
-  'SIPs', 'Mandates (UPI Autopay)', 'Reference data', 'Admin', 'Cron', 'ONDC callbacks', 'Standalone lookups',
+  'SIPs', 'Mandates (UPI Autopay)', 'Holdings', 'Redemptions', 'SWPs', 'Reference data', 'Admin', 'Cron', 'Standalone lookups',
 ] as const
 
 const PHONE = { name: 'phone', type: 'string', required: true, note: '10-digit Indian mobile starting 6–9 (a leading +91 / 91 is removed)' }
@@ -18,7 +18,7 @@ export const ENDPOINTS: Endpoint[] = [
   // ── Login ──────────────────────────────────────────────────────────────────────────────────────────────────────────
   e('POST', '/api/auth/otp/send', {
     group: 'Login', access: 'public', screen: '/login', summary: 'Send a login OTP to a mobile number',
-    details: 'Creates an OTP (stored only as an HMAC, expires in 5 minutes). Until SMS_PROVIDER is set, no SMS is sent: test login is on and every number gets 123456 (or TEST_LOGIN_CODE).',
+    details: 'Creates an OTP (stored only as an HMAC, expires in 5 minutes). Until SMS_PROVIDER is set, no SMS is sent: test login is on and every number gets 123456.',
     body: [PHONE],
     response: '{ "sent": true, "phone": "9876523751", "expires_in_seconds": 300, "test_login": true }',
     errors: ['400 validation_failed: not a valid mobile number', '429 otp_cooldown: asked again within seconds', '429 otp_limit: too many OTPs, wait 15 minutes'],
@@ -72,7 +72,7 @@ export const ENDPOINTS: Endpoint[] = [
   // ── KYC check ──────────────────────────────────────────────────────────────────────────────────────────────────────
   e('POST', '/api/kyc/start', {
     group: 'KYC check', access: 'user', screen: '/kyc', summary: 'Save PAN, name, DOB, email and start the KYC check',
-    details: 'Checks KYC readiness with the KRAs and verifies PAN, name and DOB against the Income Tax database. Then poll GET /api/kyc/status.',
+    details: 'Checks KYC readiness with the KRAs and verifies PAN, name and DOB against the Income Tax database. Then poll GET /api/kyc/status. If the PAN or name changed before KYC was verified, the user’s bank accounts have to be verified again.',
     body: [{ name: 'pan', type: 'string', required: true, note: 'ABCDE1234F' }, { name: 'name', type: 'string', required: true, note: 'As on PAN, letters only' },
       { name: 'date_of_birth', type: 'string', required: true, note: 'YYYY-MM-DD' }, { name: 'email', type: 'string', note: 'Optional' },
       { name: 'consent', type: 'true', required: true, note: 'KYC check consent' }],
@@ -157,7 +157,7 @@ export const ENDPOINTS: Endpoint[] = [
   // ── Bank account ───────────────────────────────────────────────────────────────────────────────────────────────────
   e('POST', '/api/bank-accounts', {
     group: 'Bank account', access: 'user', screen: '/bank', summary: 'Save a bank account and start the ₹1 check (penny drop)',
-    details: 'Sign-up step right after the PAN details: needs PAN and name saved (POST /api/kyc/start), not a finished KYC check. The account number is stored encrypted. The payment mode is set later from the "About you" answer. Then poll GET /api/bank-accounts/[id].',
+    details: 'Sign-up step after the KYC check. Needs PAN and name saved (POST /api/kyc/start). In the sandbox the ₹1 check is only simulated (accounts ending 1193 / 1515). The account number is stored encrypted. The payment mode is set later from the "About you" answer. Then poll GET /api/bank-accounts/[id].',
     body: [{ name: 'account_number', type: 'string', required: true, note: '9–18 digits' }, { name: 'ifsc_code', type: 'string', required: true, note: 'HDFC0001234' },
       { name: 'account_type', type: 'string', required: true, note: 'savings | current (nre_savings / nro_savings accepted by the API, not offered on screen)' },
       { name: 'preferred_payment_mode', type: 'string', note: 'UPI | NETBANKING' }, { name: 'consent', type: 'true', required: true, note: 'Bank verification consent' }],
@@ -197,7 +197,7 @@ export const ENDPOINTS: Endpoint[] = [
     response: 'The GET /api/onboarding view',
     errors: ['409 kyc_not_verified', '400 FinPrim validation (passed on)'],
     calls: ['POST /v2/investor_profiles', 'POST /v2/phone_numbers', 'POST /v2/email_addresses', 'POST /v2/addresses', 'POST /v2/related_parties', 'POST /v2/bank_accounts', 'POST /v2/mf_investment_accounts'],
-    writes: ['poa_user_data.investor_profiles, phone_numbers, email_addresses, addresses, related_parties, bank_accounts, investment_accounts', 'poa_user_data.users'],
+    writes: ['poa_user_data.investor_profiles, addresses, related_parties, bank_accounts, investment_accounts', 'poa_user_data.users'],
   }),
 
   // ── Funds ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -296,6 +296,69 @@ export const ENDPOINTS: Endpoint[] = [
     body: [{ name: 'status', type: 'string', required: true, note: 'SUCCESS | FAILED' }], calls: ['POST /api/pg/simulate/payments/:id'], writes: ['poa_app.fp_payments'],
   }),
 
+  // ── Holdings, redemptions, SWPs (src/lib/holdings.ts, redemptions.ts, swps.ts) ─────────────────────────
+  e('GET', '/api/holdings', {
+    group: 'Holdings', access: 'user', screen: '/holdings', summary: 'What the user holds, live from FinPrim: totals, and units / value / gain per fund and folio',
+    details: 'Not stored. `processing` lists paid purchases whose units aren’t allotted yet. Units come only from FinPrim, never from our own orders.',
+    response: '{ "totals": { "value", "invested", "gain", "gain_percent" }, "holdings": [ … ], "processing": [ … ] }',
+    calls: ['GET /api/oms/investment_accounts/:old_id/holdings'],
+  }),
+  e('GET', '/api/redemptions/limits/[isin]', {
+    group: 'Redemptions', access: 'user', screen: '/redeem/[isin]', summary: 'Can this fund be redeemed, its amount and unit limits, and the user’s folios of it',
+    calls: ['GET /v2/mf_scheme_plans/cybrillapoa/:isin', 'GET /api/oms/investment_accounts/:old_id/holdings'],
+  }),
+  e('POST', '/api/redemptions', {
+    group: 'Redemptions', access: 'user', screen: '/redeem/[isin]', summary: 'Redeem an amount, a number of units, or everything in a folio',
+    details: 'FinPrim reviews it in the background; then the OTP. One that is never confirmed expires at FinPrim’s cut-off (its docs have no cancel call).',
+    body: [{ name: 'isin', type: 'string', required: true, note: 'The fund' }, { name: 'folio_number', type: 'string', required: true, note: 'A folio from /api/holdings' },
+      { name: 'amount', type: 'number', note: 'Whole rupees. Send exactly one of amount, units, all' }, { name: 'units', type: 'number', note: 'Units to sell' },
+      { name: 'all', type: 'true', note: 'Sell everything' }],
+    errors: ['409 not_held: the user doesn’t hold this fund in that folio', '409 nothing_redeemable: no units free to sell', '409 already_redeeming: a full redemption of that folio is under way'],
+    calls: ['POST /v2/mf_redemptions'], writes: ['poa_app.fp_redemptions'],
+  }),
+  e('GET', '/api/redemptions', { group: 'Redemptions', access: 'user', screen: '/holdings', summary: 'The user’s redemptions, newest first (SWP instalments included)', response: '{ "redemptions": [ … ] }' }),
+  e('GET', '/api/redemptions/[id]', {
+    group: 'Redemptions', access: 'user', screen: '/redemptions/[id]', summary: 'One redemption, refreshed from FinPrim; `step` says where it is', query: [ID],
+    calls: ['GET /v2/mf_redemptions/:id'], writes: ['poa_app.fp_redemptions'],
+  }),
+  e('POST', '/api/redemptions/[id]/otp', { group: 'Redemptions', access: 'user', screen: '/redemptions/[id]', summary: 'Send the redemption consent OTP', query: [ID], errors: ['409 not_ready_for_consent: FinPrim hasn’t finished its review, or it is already confirmed'], writes: ['poa_app.otp_requests'] }),
+  e('POST', '/api/redemptions/[id]/confirm', {
+    group: 'Redemptions', access: 'user', screen: '/redemptions/[id]', summary: 'OTP → consent → redemption confirmed', query: [ID], body: [{ name: 'otp', type: 'string', required: true, note: '6 digits' }],
+    calls: ['PATCH /v2/mf_redemptions { state: confirmed, consent }'], writes: ['poa_app.fp_redemptions', 'poa_user_data.consents'],
+  }),
+  e('GET', '/api/swps/limits/[isin]', {
+    group: 'SWPs', access: 'user', screen: '/redeem/[isin]?mode=swp', summary: 'Does this fund allow SWPs, its limits and dates (monthly only), and the user’s folios of it',
+    calls: ['GET /v2/mf_scheme_plans/cybrillapoa/:isin', 'GET /api/oms/investment_accounts/:old_id/holdings'],
+  }),
+  e('POST', '/api/swps', {
+    group: 'SWPs', access: 'user', screen: '/redeem/[isin]?mode=swp', summary: 'Start an SWP: a fixed amount paid to the user’s bank every month',
+    details: 'FinPrim reviews it, then the OTP. Once active, FinPrim makes a redemption each month by itself. No mandate: the money goes out.',
+    body: [{ name: 'isin', type: 'string', required: true, note: 'The fund' }, { name: 'folio_number', type: 'string', required: true, note: 'A folio from /api/holdings' },
+      { name: 'amount', type: 'number', required: true, note: 'Whole rupees a month' }, { name: 'installment_day', type: 'number', required: true, note: '1–28, one of the fund’s dates' },
+      { name: 'number_of_installments', type: 'number', required: true, note: 'At least the fund’s minimum' }],
+    errors: ['409 not_held: the user doesn’t hold this fund in that folio', '409 nothing_redeemable: no units free to sell'],
+    calls: ['POST /v2/mf_redemption_plans'], writes: ['poa_app.fp_redemption_plans'],
+  }),
+  e('GET', '/api/swps', { group: 'SWPs', access: 'user', screen: '/holdings', summary: 'The user’s SWPs, newest first', response: '{ "swps": [ … ] }' }),
+  e('GET', '/api/swps/[id]', {
+    group: 'SWPs', access: 'user', screen: '/swps/[id]', summary: 'One SWP with its instalments, refreshed from FinPrim', query: [ID],
+    calls: ['GET /v2/mf_redemption_plans/:id', 'GET /v2/mf_redemptions?plan='], writes: ['poa_app.fp_redemption_plans', 'poa_app.fp_redemptions'],
+  }),
+  e('POST', '/api/swps/[id]/otp', { group: 'SWPs', access: 'user', screen: '/swps/[id]', summary: 'Send the SWP consent OTP', query: [ID], errors: ['409 not_ready_for_consent: FinPrim hasn’t finished its review, or it is already confirmed'], writes: ['poa_app.otp_requests'] }),
+  e('POST', '/api/swps/[id]/confirm', {
+    group: 'SWPs', access: 'user', screen: '/swps/[id]', summary: 'OTP → consent → SWP confirmed', query: [ID], body: [{ name: 'otp', type: 'string', required: true, note: '6 digits' }],
+    calls: ['PATCH /v2/mf_redemption_plans { state: confirmed, consent }'], writes: ['poa_app.fp_redemption_plans', 'poa_user_data.consents'],
+  }),
+  e('POST', '/api/swps/[id]/skip', {
+    group: 'SWPs', access: 'user', screen: '/swps/[id]', summary: 'Skip the instalments between two dates (2 days’ notice)', query: [ID],
+    body: [{ name: 'from', type: 'string', required: true, note: 'yyyy-mm-dd, at least 2 days from today' }, { name: 'to', type: 'string', required: true, note: 'yyyy-mm-dd, after from' }],
+    errors: ['409 not_active: only an active SWP can skip'], calls: ['POST /v2/mf_redemption_plans/:id/skip_instructions'],
+  }),
+  e('POST', '/api/swps/[id]/cancel', {
+    group: 'SWPs', access: 'user', screen: '/swps/[id]', summary: 'Stop the SWP', query: [ID],
+    errors: ['409 cannot_cancel: already cancelled, completed or failed'], calls: ['POST /v2/mf_redemption_plans/:id/cancel'], writes: ['poa_app.fp_redemption_plans'],
+  }),
+
   // ── Mandates ───────────────────────────────────────────────────────────────────────────────────────────────────────
   e('GET', '/api/mandates', { group: 'Mandates (UPI Autopay)', access: 'user', screen: '/mandates', summary: 'The user’s mandates on their payout bank account' }),
   e('POST', '/api/mandates', {
@@ -345,19 +408,14 @@ export const ENDPOINTS: Endpoint[] = [
   e('GET', '/api/admin/reports/check', { group: 'Admin', access: 'admin', screen: '/admin/reports', summary: 'The FinPrim report endpoints (Admin → Reports → Overview)' }),
   e('POST', '/api/admin/reports/check', { group: 'Admin', access: 'admin', screen: '/admin/reports', summary: 'Call each report once and say whether it answers (saves nothing)' }),
   e('GET', '/api/admin/reports/[report]', {
-    group: 'Admin', access: 'admin', screen: '/admin/reports', summary: 'One report’s saved rows (e.g. purchase-list, kyc-report)',
+    group: 'Admin', access: 'admin', screen: '/admin/reports', summary: 'One report’s saved rows (e.g. purchase-list)',
     query: [{ name: 'run_id', type: 'string', note: 'One saved run (reports kept per run); default the latest' }],
     response: '{ "runs": [ … ], "run_id": "…", "rows": [ … ], "collection": "fp_report_purchase_list" }',
   }),
   e('POST', '/api/admin/reports/[report]', {
     group: 'Admin', access: 'admin', screen: '/admin/reports', summary: 'Run one report with filters and save its rows in poa_reports',
     body: [{ name: 'body', type: 'object', note: 'The report’s filters, as on its FinPrim docs page' }],
-    calls: ['POST /v2/transactions/reports/… (FinPrim), or the app’s own KYC report'], writes: ['poa_reports.fp_report_*'],
-  }),
-  e('POST', '/api/catalog/sync', {
-    group: 'Admin', access: 'admin', summary: 'ONDC /search to POA; the catalog arrives at /ondc/on_search',
-    details: 'Open in development; in production needs header x-admin-token: ADMIN_TOKEN. 503 until the ONDC_* settings are filled in.',
-    errors: ['403 forbidden', '503 ordering_not_connected'], calls: ['ONDC /search'], writes: ['poa_app.poa_catalog (via on_search)'],
+    calls: ['POST /v2/transactions/reports/… (FinPrim)'], writes: ['poa_reports.fp_report_*'],
   }),
 
   // ── Cron ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -365,26 +423,6 @@ export const ENDPOINTS: Endpoint[] = [
     group: 'Cron', access: 'cron', summary: 'Nightly check of every fund against FinPrim, in back-to-back parts',
     details: 'Vercel calls it at 12am IST (vercel.json: 30 18 * * * UTC). Each part runs 250 s, then calls this route again (?chain&part&hop&trigger); after 5 parts in a row (Vercel’s 508 limit) it pauses. The resume crons (20, 21, 22 UTC, same path; told apart by the x-vercel-cron-schedule header) or ?resume=1 carry on an unfinished pass. Inactive funds are hidden. Refuses every call when CRON_SECRET is not set.',
     calls: ['GET /v2/mf_scheme_plans/cybrillapoa/:isin?expand=mf_scheme,mf_fund'], writes: ['poa_references.fp_funds', 'poa_app.poa_api_logs', 'poa_app.cron_state'],
-  }),
-
-  // ── ONDC callbacks ─────────────────────────────────────────────────────────────────────────────────────────────────
-  e('POST', '/ondc/[action]', {
-    group: 'ONDC callbacks', access: 'partner', summary: 'POA’s callbacks: on_search · on_select · on_init · on_confirm · on_status · on_update',
-    details: 'Checks the signature against the registry key, logs the message, replies ACK at once, then updates orders / fulfillments / payments / history. Built (step 1), waiting for Cybrilla’s BPP details to be used.',
-    writes: ['poa_app.ondc_messages', 'poa_app.orders, order_items, order_fulfillments, order_payments, order_history', 'poa_app.poa_catalog'],
-  }),
-  e('GET', '/ondc/form-callback', {
-    group: 'ONDC callbacks', access: 'browser', summary: 'Where POA sends the investor back after an ONDC form (KYC, DigiLocker, e-sign) during /select',
-    query: [{ name: 'transaction_id, form_id, submission_id, status', type: 'string', note: 'From POA' }],
-    writes: ['poa_app.order_forms'],
-  }),
-  e('GET', '/ondc-site-verification.html', {
-    group: 'ONDC callbacks', access: 'public', summary: 'Proves to the ONDC registry that we own the subscriber domain',
-    details: 'A meta tag with ONDC_REQUEST_ID signed by ONDC_SIGNING_PRIVATE_KEY. 404 until the ONDC keys are set (node scripts/ondc-keys.mjs).',
-  }),
-  e('POST', '/ondc/on_subscribe', {
-    group: 'ONDC callbacks', access: 'partner', summary: 'The ONDC registry checks we own our encryption key while subscribing',
-    details: 'Decrypts the challenge (X25519 + AES-256-ECB) with ONDC_ENCRYPTION_PRIVATE_KEY and ONDC_REGISTRY_ENCRYPTION_PUBLIC_KEY, replies { answer }.',
   }),
 
   // ── Standalone lookups (added separately on 22 Dec 2026; the /lookups page is not linked any more) ───────────────

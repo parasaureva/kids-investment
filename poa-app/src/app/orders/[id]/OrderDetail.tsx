@@ -5,6 +5,7 @@ import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { api, errorText, fieldErrors, fmtDateTime, inr, ORDER_LABEL, useBrowserValue, usePolling, useTestLoginCode, type Order } from '@/lib/client'
+import { ORDER_CONSENT_TEXT } from '@/lib/consent-text'
 import { Button, Loading, Note, Screen, SelectField, Spinner, TextField } from '@/components/ui'
 
 // One lumpsum order, start to finish (FinPrim; src/lib/purchases.ts). GET /api/orders/[id] gives `step`:
@@ -18,10 +19,6 @@ import { Button, Loading, Note, Screen, SelectField, Spinner, TextField } from '
 //   done / failed / cancelled
 type UpiApp = { description: string; lumpsum_uri_prefix: string }
 const POLL: Partial<Record<Order['step'], number>> = { checking: 3000, link: 3000, pay: 4000, collect: 4000, debit: 10000, processing: 30000 }
-
-// Same words as poa_app.consents type order_consent (src/lib/consents.ts); recorded when the OTP is checked.
-const CONSENT_TEXT = 'I confirm the mutual fund orders I place with an OTP sent to my registered mobile number, and authorise ' +
-  'Cybrilla and its partners to process them and collect the payment from my registered bank account.'
 
 export default function OrderDetail({ id }: { id: string }) {
   const [order, setOrder] = useState<Order | null>(null)
@@ -173,7 +170,7 @@ function ConfirmStep({ order, onChange }: { order: Order; onChange: (o: Order) =
               onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
               hint={testCode ? `Test mode: the OTP is ${testCode}.` : undefined} />
           </div>
-          <p className="dim small">{CONSENT_TEXT}</p>
+          <p className="dim small">{ORDER_CONSENT_TEXT}</p>
           <Button primary type="submit" loading={busy === 'confirm'} disabled={otp.length !== 6 || !vpaOk}>Confirm order of {inr(order.amount)}</Button>
           <button type="button" className="link small" onClick={sendOtp} disabled={busy !== null}>Send the OTP again</button>
         </>

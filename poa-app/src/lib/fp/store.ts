@@ -9,9 +9,9 @@ import type { FpResource } from './catalog'
 // Saves what FinPrim returns to the app's own calls (onboarding, orders, SIPs, mandates).
 // One collection per resource (fp_partners, fp_purchases, …): { fp_id, user_id, resource, state, data, created_at, updated_at, source }.
 // Investor details (profiles, contact details, bank accounts, nominees) are kept in poa_user_data, without the fp_ prefix
-// (investor_profiles, email_addresses, …); orders, payments and the rest in poa_app as fp_<resource>. bank_accounts is shared with the app: see mergeBankAccount.
+// (investor_profiles, addresses, …); orders, payments and the rest in poa_app as fp_<resource>. bank_accounts is shared with the app: see mergeBankAccount.
 
-const USER_DATA = new Set(['investor_profiles', 'email_addresses', 'phone_numbers', 'addresses', 'related_parties', 'bank_accounts', 'investment_accounts'])
+const USER_DATA = new Set(['investor_profiles', 'addresses', 'related_parties', 'bank_accounts', 'investment_accounts'])
 const dbFor = (resource: FpResource) => (USER_DATA.has(resource.collection ?? '') ? userDataDb() : appDb())
 /** FinPrim's bank account type → the app's account_type (POA names). */
 const ACCOUNT_TYPE: Record<string, string> = { savings: 'savings', current: 'current', nre: 'nre_savings', nro: 'nro_savings' }

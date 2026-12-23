@@ -39,9 +39,8 @@ export type FpResource = {
    * A FinPrim "Other Reports" report: its name and columns. Rows are saved in `collection`, one document per row.
    * With `unique` (a column, e.g. the purchase `id`) there is one document per value: a run adds new rows and updates
    * changed ones, so nothing is stored twice. Without it every run's rows are added as a new run.
-   * `source: 'app'`: built by this app from its own tables instead of a FinPrim call (the KYC report).
    */
-  report?: { name: string; columns: ReportColumn[]; unique?: string; source?: 'app' }
+  report?: { name: string; columns: ReportColumn[]; unique?: string }
 }
 
 /** A report column as the docs give it: decimal → number, integer → integer. */
@@ -67,37 +66,6 @@ const report = (key: string, label: string, name: string, path: string, section:
     key, label, group: 'Reports', collection: `fp_report_${name}`, columns: cols.map((c) => c.name), note,
     report: { name, columns: cols, unique },
     ops: [{ key: 'run', kind: 'report', label: 'Run report', method: 'POST', path, section, input: 'json', fields }],
-  }
-}
-
-/**
- * KYC report: no POA or FinPrim endpoint returns one, so it is built from what the app stored during KYC on POA
- * (users + the latest pre-verification + the latest KYC form + bank check): src/lib/fp/kyc-report.ts. One saved row
- * per user, updated by each run. Columns must match KYC_REPORT_COLUMNS there and REPORT_COLUMNS in scripts/setup-db.mjs.
- */
-function kycReport(): FpResource {
-  const names = ('user_id phone pan name date_of_birth email onboarding_stage kyc_status readiness_status readiness_code readiness_reason ' +
-    'pan_check name_check date_of_birth_check pre_verification_id pre_verification_status checked_at kyc_form_id kyc_form_type ' +
-    'kyc_form_status kyc_form_reason fields_needed digilocker_status esign_status signature_provided residential_status gender ' +
-    'marital_status father_name spouse_name occupation_type income_slab pep_details country_of_birth place_of_birth ' +
-    'nationality_country citizenship_countries tax_residency_other_than_india aadhaar_last4 bank_account_verified user_created_at ' +
-    'kyc_form_updated_at').split(' ')
-  return {
-    key: 'kyc-report', label: 'KYC report', group: 'Reports', collection: 'fp_report_kyc_report',
-    columns: ['phone', 'pan', 'name', 'kyc_status', 'readiness_status', 'readiness_code', 'kyc_form_type', 'kyc_form_status',
-      'digilocker_status', 'esign_status', 'occupation_type', 'income_slab', 'bank_account_verified', 'user_created_at'],
-    note: 'Every user who started KYC, with the KRA check (POA pre-verification), the KYC form status and the answers they gave. ' +
-      'Built from this app\'s own records: POA has no KYC report endpoint. Tick “Refresh from POA” to fetch checks and forms still in progress first.',
-    report: { name: 'kyc_report', columns: names.map((name) => ({ name, type: 'string' as const })), unique: 'user_id', source: 'app' },
-    ops: [{ key: 'run', kind: 'report', label: 'Build report', method: 'POST', path: '', input: 'json', fields: [
-      f('pan', 'string', 'n', { help: 'One PAN, e.g. XXXPX3753X' }),
-      f('phone', 'string', 'n', { help: '10-digit mobile number' }),
-      f('kyc_status', 'string', 'n', { enum: ['CHECKING', 'VERIFIED', 'NOT_COMPLIANT', 'FORM_IN_PROGRESS', 'SUBMITTED', 'BLOCKED'], help: 'The app\'s KYC status for the user' }),
-      f('kyc_form_status', 'string', 'n', { enum: ['under_review', 'created', 'awaiting_esign', 'awaiting_submission', 'submitted', 'failed', 'expired'], help: 'POA KYC form status (fresh / modify KYC only)' }),
-      f('created_from', 'string', 'n', { help: 'Users who signed up on or after this day (yyyy-mm-dd)' }),
-      f('created_to', 'string', 'n', { help: 'Users who signed up on or before this day (yyyy-mm-dd)' }),
-      f('refresh_from_poa', 'boolean', 'n', { enum: ['true', 'false'], help: 'Fetch KYC checks and forms still in progress from POA before building (up to 25 of each)' }),
-    ] }],
   }
 }
 
@@ -171,12 +139,6 @@ export const RESOURCES: FpResource[] = [
         f('country', 'string', 'y', { help: 'Country ANSI Code. Once set, this cannot be modified. If country = IN and an Indian postal_code is given, city and state are filled in from the postal_code.' }),
         f('nature', 'enum', 'n', { enum: ['residential', 'business_location'], help: 'Allowed values for investor_profile are residential, business_location. Once set, this cannot be modified.' }),
       ] } : op) },
-  { key: 'phone-numbers', label: 'Phone numbers', group: 'Investor', collection: 'phone_numbers',
-    columns: ['id', 'profile', 'isd', 'number', 'belongs_to'],
-    ops: crud('/v2/phone_numbers', { create: 'Create a Phone Number', modify: 'Modify a Phone Number', fetch: 'Fetch a Phone Number', list: 'List all Phone Numbers' }) },
-  { key: 'email-addresses', label: 'Email addresses', group: 'Investor', collection: 'email_addresses',
-    columns: ['id', 'profile', 'email', 'belongs_to'],
-    ops: crud('/v2/email_addresses', { create: 'Create an Email Address', modify: 'Modify an Email Address', fetch: 'Fetch an Email Address', list: 'List all Email Addresses' }) },
   { key: 'related-parties', panField: 'pan', requireOnCreate: ['name', 'relationship', 'date_of_birth'],
     note: 'Enter the date of birth first. 18 or older: the nominee’s own email, phone, address and one ID proof. Under 18: the guardian’s name, email, phone, address and one ID proof.',
     label: 'Related parties (nominees)', group: 'Investor', collection: 'related_parties',
@@ -322,7 +284,6 @@ export const RESOURCES: FpResource[] = [
     'object id old_id:integer mf_investment_account folio_number state amount:number redeemed_units:number redeemed_amount:number redeemed_price:number failure_reason scheme type plan reversed_at scheduled_on traded_on order_reference',
     'Redemption orders and SWP instalments in any state. Pick states from the list; ids and plans are typed comma-separated.',
     statesFilter),
-  kycReport(),
 
   // Older report calls not in the Reports tab yet (investor reports; the investor list needs a partner).
   { key: 'reports', label: 'Reports', group: 'Reports', columns: [], ops: ([

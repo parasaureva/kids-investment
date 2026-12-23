@@ -7,8 +7,8 @@ import { ApiError, body, clientIp, handle, ok } from '@/lib/http'
 import { bankSupport } from '@/lib/references'
 import { requireUser } from '@/lib/session'
 
-// Bank account, typed in (or pre-filled by "Fetch my details") right after the PAN details, then verified by POA
-// penny drop. The KYC check runs at the same time; its result is shown after this step.
+// Bank account, typed in (or pre-filled by "Fetch my details") after the KYC check, then verified by POA penny drop
+// (simulated in the sandbox: no real ₹1 is sent).
 // POA has no "set up payment method" API: the mode chosen here (NETBANKING / UPI) is a preference used when the
 // order is placed (/select → /init). Mandates (UPI Autopay / eNACH) are created during the first SIP order.
 const Body = z.object({

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { api, errorText, fieldErrors, fmtDateTime, FREQUENCY_LABEL, inr, ORDER_LABEL, SIP_LABEL, usePolling, useTestLoginCode, type Sip, type SipInstalment } from '@/lib/client'
+import { ORDER_CONSENT_TEXT } from '@/lib/consent-text'
 import { Button, Note, Loading, Screen, SelectField, Spinner, TextField } from '@/components/ui'
 
 // One SIP (src/lib/sips.ts). GET /api/sips/[id] gives `step`:
@@ -12,10 +13,6 @@ import { Button, Note, Loading, Screen, SelectField, Spinner, TextField } from '
 //   active     instalments run; each is debited from the UPI Autopay mandate (opening this page debits unpaid ones)
 //   completed / failed / cancelled
 const POLL: Partial<Record<Sip['step'], number>> = { checking: 3000, starting: 3000, active: 20000 }
-
-// Same words as poa_app.consents type order_consent (src/lib/consents.ts); recorded when the OTP is checked.
-const CONSENT_TEXT = 'I confirm the mutual fund orders I place with an OTP sent to my registered mobile number, and authorise ' +
-  'Cybrilla and its partners to process them and collect the payment from my registered bank account.'
 
 // FinPrim's cancellation codes (src/lib/sips.ts CANCEL_REASONS).
 const REASONS: [string, string][] = [
@@ -132,7 +129,7 @@ function ConfirmStep({ sip, onChange }: { sip: Sip; onChange: (s: Sip) => void }
             <TextField label={`OTP sent to ${sentTo}`} inputMode="numeric" autoComplete="one-time-code" value={otp} error={otpError}
               onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} hint={testCode ? `Test mode: the OTP is ${testCode}.` : undefined} />
           </div>
-          <p className="dim small">{CONSENT_TEXT}</p>
+          <p className="dim small">{ORDER_CONSENT_TEXT}</p>
           <Button primary type="submit" loading={busy === 'confirm'} disabled={otp.length !== 6}>Confirm SIP</Button>
           <button type="button" className="link small" onClick={sendOtp} disabled={busy !== null}>Send the OTP again</button>
         </>

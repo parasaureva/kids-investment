@@ -8,7 +8,7 @@ import { AdminHead, Icon, StatusPill, type IconName } from '@/components/admin/A
 import ReportConsole from '@/components/admin/ReportConsole'
 
 type Endpoint = {
-  key: string; label: string; method: string; path: string; source: 'FinPrim' | 'App'; page: string | null; stored: string | null
+  key: string; label: string; method: string; path: string; page: string | null; stored: string | null
   needsAccount?: boolean; note?: string
 }
 type Result = { key: string; works: boolean; status: number | null; ms: number; rows: number | null; message: string | null; filters: Record<string, unknown> }
@@ -17,7 +17,7 @@ type Check = { endpoints: Endpoint[]; tested_at?: string; account?: string | nul
 // Each report page is src/components/admin/ReportConsole.tsx; runs aren't tied to an investor.
 
 const ICON: Record<string, IconName> = {
-  'type-summary': 'bars', 'aum-summary': 'pie', 'transaction-list': 'list', 'purchase-list': 'down', 'redemption-list': 'up', 'kyc-report': 'shield',
+  'type-summary': 'bars', 'aum-summary': 'pie', 'transaction-list': 'list', 'purchase-list': 'down', 'redemption-list': 'up',
 }
 const DESCRIPTION: Record<string, string> = {
   'type-summary': 'Total amount per transaction type (purchase, redemption, switch…) for transactions the RTA has processed in the date range.',
@@ -25,7 +25,6 @@ const DESCRIPTION: Record<string, string> = {
   'transaction-list': 'Every transaction the RTA has processed, newest first.',
   'purchase-list': 'Purchase orders and SIP instalments in any state, with amounts, units and folio.',
   'redemption-list': 'Redemption orders and SWP instalments in any state.',
-  'kyc-report': 'Each user’s KYC progress on POA: checks, KYC form, DigiLocker, e-sign and bank verification.',
 }
 const STAMP = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })
 
@@ -64,7 +63,7 @@ export default function Reports({ current }: { current: string }) {
       {current ? (
         <>
           <AdminHead title={open?.label ?? 'Report'}
-            actions={open && <span className="adm-chip">{open.source === 'App' ? 'Built from app data' : 'FinPrim'}</span>}>
+            actions={open && <span className="adm-chip">FinPrim</span>}>
             {DESCRIPTION[current] ?? ''}
           </AdminHead>
           <div className="adm-report">
@@ -102,8 +101,7 @@ export default function Reports({ current }: { current: string }) {
                           </td>
                           <td>
                             <div className="adm-job">
-                              {e.source === 'App' ? <span>Built from poa_app</span>
-                                : <code className="adm-code adm-path" title={e.path}><span className="adm-method">{e.method}</span>{e.path.replace(/^\/v2\//, '/')}</code>}
+                              <code className="adm-code adm-path" title={e.path}><span className="adm-method">{e.method}</span>{e.path.replace(/^\/v2\//, '/')}</code>
                               <span className="adm-muted adm-small">{e.stored ? `Saved in ${e.stored.replace('poa_reports.', '')}` : 'Not saved'}</span>
                             </div>
                           </td>

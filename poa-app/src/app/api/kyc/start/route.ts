@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { userDataDb } from '@/lib/db'
 import { ApiError, body, clientIp, handle, ok } from '@/lib/http'
+import { dropBankChecks } from '@/lib/bank'
 import { recordConsent } from '@/lib/consents'
 import { advanceStage, startKycCheck } from '@/lib/kyc'
 import { requireUser } from '@/lib/session'
@@ -42,6 +43,9 @@ export const POST = handle(async (req: Request) => {
     },
     { returnDocument: 'after' },
   )
+  // Bank accounts are verified against the PAN and name: a check made with the old ones no longer counts.
+  const changed = user.pan && (user.pan !== input.pan || String(user.name ?? '').toLowerCase() !== input.name.toLowerCase())
+  if (changed && user.kyc_status !== 'VERIFIED') await dropBankChecks(user._id)
   const pv = await startKycCheck(updated!)
   return ok({ pre_verification_id: pv.id, status: pv.status, next_step: 'poll GET /api/kyc/status until next is not wait_for_check' }, 201)
 })

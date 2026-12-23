@@ -5,7 +5,7 @@ import EnvSet from '@/components/knowledge/EnvSet'
 import { AccessTag, Chips, Code, FieldTable, KbHead, List, MethodBadge, Text } from '@/components/knowledge/parts'
 import { ENDPOINTS, GROUPS } from '@/lib/knowledge/api'
 import { DATABASES } from '@/lib/knowledge/databases'
-import { ENV_GROUP_NOTES, ENV_GROUPS, ENV_VARS } from '@/lib/knowledge/env'
+import { ENV_GROUPS, ENV_VARS } from '@/lib/knowledge/env'
 import { EXTERNALS } from '@/lib/knowledge/external'
 import { FLOW_DIAGRAM, STEPS } from '@/lib/knowledge/flow'
 import { FOLDERS, INTRO, PEOPLE, RULES, STACK } from '@/lib/knowledge/overview'
@@ -105,7 +105,8 @@ function Flow() {
       <p className="kb-p dim">Which page comes next is decided in one place: <code>onboardingPath()</code> in src/lib/client.ts, from <code>/api/me</code>.</p>
       {STEPS.map((s) => (
         <section key={s.n} id={anchor('step', s.n)} className="kb-card">
-          <header className="kb-card-head"><span className="kb-step-n">{s.n}</span><h3>{s.title}</h3><code className="dim">{s.screen}</code></header>
+          <header className="kb-card-head"><span className="kb-step-n">{s.n}</span><h3>{s.title}</h3><code className="dim">{s.screen}</code>{s.todo && <span className="kb-state todo">To do</span>}</header>
+          {s.todo && <p className="kb-p">{s.todo}</p>}
           <div className="kb-two">
             <div><h4>The investor</h4><p>{s.user}</p></div>
             <div><h4>Behind it</h4><p>{s.app}</p></div>
@@ -155,7 +156,7 @@ function Api() {
 }
 
 // ── Env ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const NEED: Record<EnvVar['need'], string> = { required: 'Required', optional: 'Optional', deploy: 'Vercel only', ondc: 'ONDC only' }
+const NEED: Record<EnvVar['need'], string> = { required: 'Required', optional: 'Optional', deploy: 'Vercel only' }
 
 function Env() {
   return (
@@ -178,7 +179,6 @@ function EnvTables({ isSet }: { isSet: Record<string, boolean> | null }) {
   return ENV_GROUPS.map((g) => (
     <section key={g}>
       <h2>{g}</h2>
-      {ENV_GROUP_NOTES[g] && <p className="note info kb-note"><Text>{ENV_GROUP_NOTES[g]!}</Text></p>}
       <table className="kb-table kb-env">
         <thead><tr><th>Variable</th><th>Needed</th><th>What it is for</th><th>Example / where to get it</th><th>Set here</th></tr></thead>
         <tbody>

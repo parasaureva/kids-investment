@@ -111,21 +111,23 @@ poa_app.poa_api_logs          every Cybrilla / FinPrim call, PAN / phone / accou
   },
   {
     title: 'Test the sign-up again', when: 'After changing a sign-up screen',
-    steps: `1. /login with a new number ending 3751 (KYC done) or 3753 (needs the KYC form), tick both boxes, OTP 123456
-2. Invest → PAN details (pre-filled) → Continue → Bank (pre-filled) → Verify → KYC result → About you (pre-filled) → (KYC form) → Nominee → ready to invest`,
-    notes: ['Each number can be looked up only once: change the first digits every time (see Testing).'],
+    steps: `1. /login: enter any new 10-digit MOBILE number (not a PAN), leave both boxes unticked, OTP 123456
+2. Invest → PAN details: type a test PAN, new letters each time: ABCPL3751E (KYC done) or ABCPM3753F (needs the KYC form) → Continue → KYC check
+3. Bank: an account number ending 1191–1199, e.g. 50109812341193, IFSC HDFC0001330 → Verify → About you → (KYC form) → Nominee → ready to invest`,
+    notes: ['To test Fetch my details, tick both boxes instead (next card). Each mobile number and PAN works once.'],
   },
   {
-    title: 'When Cybrilla enables the Lookup APIs', when: 'Waiting on Paras',
-    steps: `1. Log in with a real number (not ending 3751 / 3753 / 0000) and tick both boxes
+    title: 'Check a real Lookup answer', when: 'Cybrilla’s sandbox answers since 23 Dec 2026',
+    steps: `1. Log in with a new mobile number and tick both boxes
 2. Check poa_user_data.lookups: status successful, the fields found
-3. Compare Cybrilla's real answer with the simulator (src/lib/lookup-sandbox.ts) and the mapping (src/lib/lookups.ts)`,
-    notes: ['Until then every real call answers "Partner is not whitelisted for ZTO usage".'],
+3. Compare what the screens show with the mapping (src/lib/lookups.ts)`,
+    notes: ['The bank account Cybrilla returns may not end in 1191–1199; in the sandbox any other ending stays pending at the bank check, so change it.'],
   },
   {
-    title: 'Add an API route or env variable', when: 'Every time',
-    steps: `1. Add e('METHOD', '/path', {...}) to src/lib/knowledge/api.ts, or v('NAME', ...) to env.ts
-2. Add the variable to .env.example (name only, no real value)
-3. npm run docs:check   → must say the Knowledge tab matches the code`,
+    title: 'After adding an API route or env variable', when: 'Only when you add, rename or remove one',
+    steps: `1. New route: describe it in src/lib/knowledge/api.ts (copy a nearby e('METHOD', '/path', {...}) entry)
+   New variable: describe it in src/lib/knowledge/env.ts, and add its name (never the value) to .env.example
+2. npm run docs:check   → lists anything you forgot; done when it says the Knowledge tab matches the code`,
+    notes: ['Why: this Knowledge tab is written by hand, so a new route or variable doesn’t appear here by itself. The app still runs if you skip this; only this handbook goes out of date.'],
   },
 ]

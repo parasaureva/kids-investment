@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { api, errorText, fieldErrors, onboardingPath, useMe, usePolling, type LookupPrefill, type Lookups, type Me } from '@/lib/client'
@@ -13,29 +14,46 @@ const PROBLEM_TEXT: Record<string, Record<string, string>> = {
 
 // Sign-up step 1: user tapped Invest → PAN / name / DOB / email → POST /api/kyc/start. No consent box here: the user
 // agreed at login, and tapping Continue is recorded as the KYC-check consent (consents: kyc_data_consent).
-// (writes users, consents, pre_verifications and calls POA POST /poa/pre_verifications). The KYC check then runs while
-// the user adds the bank account (/bank, step 2); its result is shown after that (/kyc/checking).
+// (writes users, consents, pre_verifications and calls POA POST /poa/pre_verifications), then /kyc/checking (step 2) waits for
+// the result; the bank account (/bank) comes after it.
 // "Fetch my details" (boxes ticked at login, src/lib/lookups.ts): this screen waits while the lookups run, asks for the
 // name when the details lookup still needs one, then opens pre-filled.
 const WAIT_MS = 60_000
 
 export default function KycStart() {
-  const router = useRouter()
   const { me } = useMe()
   const [lookups, setLookups] = useState<Lookups | null>(null)
   useEffect(() => {
-    if (me?.kyc_status === 'VERIFIED') router.replace(onboardingPath(me))
-  }, [me, router])
-  useEffect(() => {
     api<Lookups>('/api/lookups').then(setLookups, () => setLookups({ offer: null, customer: null, bank: null, needs_name: false, prefill: {} }))
   }, [])
-  if (!me || !lookups || me.kyc_status === 'VERIFIED') return <Loading />
+  if (!me || !lookups) return <Loading />
+  if (me.kyc_status === 'VERIFIED') return <VerifiedDetails me={me} />
   // Only before the first KYC check: afterwards the saved answers are what counts.
   if (me.kyc_status === 'NOT_STARTED') {
     if (isPending(lookups)) return <Fetching onDone={setLookups} />
     if (lookups.needs_name) return <NameQuestion onDone={setLookups} />
   }
   return <KycStartForm me={me} fetched={lookups.prefill.kyc} />
+}
+
+/** Coming back after the KYC check passed: read-only, because the check was made on exactly these details. */
+function VerifiedDetails({ me }: { me: Me }) {
+  return (
+    <Screen back="/funds" title="KYC">
+      <div className="stack" style={{ flex: 1 }}>
+        <h1>Your PAN details</h1>
+        <p className="dim">Your KYC is verified with these details, so they can&apos;t be changed.</p>
+        <dl className="card kv">
+          <dt>PAN</dt><dd>{me.pan}</dd>
+          <dt>Name</dt><dd>{me.name}</dd>
+          <dt>Date of birth</dt><dd>{me.date_of_birth}</dd>
+          {me.email && <><dt>Email</dt><dd>{me.email}</dd></>}
+        </dl>
+        <div className="spacer" />
+        <Link className="btn primary" href={onboardingPath(me)}>Continue</Link>
+      </div>
+    </Screen>
+  )
 }
 
 const isPending = (l: Lookups) => l.customer?.status === 'pending' || l.bank?.status === 'pending'
@@ -133,8 +151,7 @@ function KycStartForm({ me, fetched }: { me: Me; fetched?: LookupPrefill['kyc'] 
     try {
       await api('/api/kyc/start', { json: { ...form, email: form.email || undefined, consent: true } })
       sessionStorage.setItem('kyc_check_run', String(Date.now())) // new check → fresh checking screen
-      // Next the bank account; the KYC result is shown after it. Bank already verified (fixing PAN details): the result.
-      router.push(me.has_bank_account ? '/kyc/checking' : '/bank')
+      router.push('/kyc/checking')
     } catch (err) {
       const f = fieldErrors(err)
       if (Object.keys(f).length) setErrors(Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v[0]])))
@@ -148,7 +165,7 @@ function KycStartForm({ me, fetched }: { me: Me; fetched?: LookupPrefill['kyc'] 
     <Screen back="/funds" title="KYC">
       <form className="stack" onSubmit={submit} style={{ flex: 1 }}>
         <h1>Your PAN details</h1>
-        <p className="dim">We check if you are already KYC-registered while you add your bank account. If you are, you skip the KYC form.</p>
+        <p className="dim">We check if you are already KYC-registered. If you are, you skip the KYC form.</p>
         {fetched && Object.values(fetched).some(Boolean) && <FetchedNote what="your PAN details" />}
         <TextField label="PAN" name="pan" value={form.pan} onChange={set('pan')} placeholder="ABCDE1234F" error={errors.pan} hint={hint('pan')} autoCapitalize="characters" />
         <TextField label="Full name (as on PAN)" name="name" value={form.name} onChange={set('name')} error={errors.name} hint={hint('name')} autoComplete="name" />

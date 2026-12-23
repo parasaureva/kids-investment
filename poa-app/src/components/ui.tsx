@@ -40,15 +40,15 @@ export function Screen({ title, back, right, nav, wide, roomy, children }: {
 
 // The onboarding flow in order. Every screen on this list gets Previous / Next buttons at the bottom, but only the
 // screens this user needs are on it (`needed`): a user whose KYC is already done never sees the KYC form, KYC pending
-// or the checking screen, so the flow stays as short as possible. Screens still apply their own rules too.
+// or the checking screen, so the flow stays as short as possible. PAN details stays, read-only once KYC is verified. A step opened
+// too early says what comes first (DoFirst) instead of jumping to another page.
 type Step = { href: string; label: string; needed?: (me: Me) => boolean }
-const kycOpen = (me: Me) => me.kyc_status !== 'VERIFIED'
 export const FLOW: Step[] = [
   { href: '/funds', label: 'Funds' },
-  { href: '/kyc', label: 'PAN details', needed: kycOpen },
+  { href: '/kyc', label: 'PAN details' },
+  { href: '/kyc/checking', label: 'KYC check', needed: (me) => me.kyc_status === 'CHECKING' || me.kyc_status === 'BLOCKED' },
   { href: '/bank', label: 'Bank account' },
-  { href: '/kyc/checking', label: 'KYC check', needed: (me) => me.kyc_status === 'CHECKING' },
-  { href: '/about', label: 'About you', needed: (me) => me.kyc_status !== 'NOT_STARTED' && me.kyc_status !== 'CHECKING' },
+  { href: '/about', label: 'About you' },
   { href: '/kyc/form', label: 'KYC form', needed: (me) => me.kyc_status === 'NOT_COMPLIANT' || me.kyc_status === 'FORM_IN_PROGRESS' },
   { href: '/kyc/pending', label: 'KYC pending', needed: (me) => me.kyc_status === 'SUBMITTED' },
   { href: '/onboarding', label: 'Nominee' },
@@ -80,10 +80,21 @@ export function StepNav() {
   )
 }
 
+/** A sign-up step opened before the one it needs: says so, with a button to that step. */
+export function DoFirst({ title, back, text, href, label }: { title: string; back: string; text: string; href: string; label: string }) {
+  return (
+    <Screen back={back} title={title}>
+      <div className="center"><h2>One step first</h2><p className="dim">{text}</p></div>
+      <Link className="btn primary" href={href}>{label}</Link>
+    </Screen>
+  )
+}
+
 export function AppNav() {
   const path = usePathname()
   const items = [
     { href: '/funds', label: 'Funds' },
+    { href: '/holdings', label: 'Holdings' },
     { href: '/orders', label: 'Orders' },
     { href: '/sips', label: 'SIPs' },
     { href: '/mandates', label: 'Mandates' },

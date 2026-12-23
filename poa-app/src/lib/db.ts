@@ -24,8 +24,8 @@ function client(uri: string, options: MongoClientOptions = {}): Promise<MongoCli
 }
 
 /**
- * TLS with a private CA, as surplo's servers require. Locally: a file path in FUNDS_TLS_CA_FILE / MFDATA_TLS_CA_FILE.
- * On a host with no such file (Vercel): the certificate's text in FUNDS_TLS_CA / MFDATA_TLS_CA.
+ * TLS with a private CA, as surplo's servers require. Locally: a file path in FUNDS_TLS_CA_FILE.
+ * On a host with no such file (Vercel): the certificate's text in FUNDS_TLS_CA.
  */
 const tlsWith = (caFileVar: string): MongoClientOptions => {
   const file = process.env[caFileVar]
@@ -42,7 +42,7 @@ export async function appDb(): Promise<Db> {
 /**
  * `poa_user_data`: the investor's details: users, consents, lookups, pre_verifications (KYC checks), kyc_details (KYC forms),
  * bank_accounts (the app's and FinPrim's copy of each account in one document),
- * investor_profiles, email_addresses, phone_numbers, addresses, related_parties (nominees) and investment_accounts from FinPrim.
+ * investor_profiles, addresses, related_parties (nominees) and investment_accounts from FinPrim.
  */
 export async function userDataDb(): Promise<Db> {
   return (await client(env('MONGODB_URI'))).db(envOr('USER_DATA_DB', 'poa_user_data'))
@@ -63,14 +63,4 @@ export async function reportsDb(): Promise<Db> {
 /** surplo MONGODB_URI → `scheme_masters` (scheme_master: purchasable flag, min amounts, SIP/SWP/STP flags, cut-off). */
 export async function fundsDb(): Promise<Db> {
   return (await client(env('FUNDS_MONGODB_URI'), { ...tlsWith('FUNDS_TLS_CA_FILE'), family: 4 })).db(envOr('FUNDS_DB', 'scheme_masters'))
-}
-
-/** surplo MONGODB2_URI → `mf_data` (amfi_data = curated fund list with returns; nav_data = daily NAVs). */
-export async function mfDataDb(): Promise<Db> {
-  return (await client(env('MFDATA_MONGODB_URI'), { ...tlsWith('MFDATA_TLS_CA_FILE'), retryWrites: false })).db('mf_data')
-}
-
-/** surplo MONGODB2_URI → `fund_details` (scheme_details: AUM, expense ratio, risk, rating, managers, exit load). */
-export async function fundDetailsDb(): Promise<Db> {
-  return (await client(env('MFDATA_MONGODB_URI'), { ...tlsWith('MFDATA_TLS_CA_FILE'), retryWrites: false })).db('fund_details')
 }

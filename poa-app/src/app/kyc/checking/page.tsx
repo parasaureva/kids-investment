@@ -48,7 +48,7 @@ function KycChecking() {
       setError('')
       switch (s.next) {
         case 'wait_for_check': return false
-        // Compliant → onboarding; not compliant → the KYC form. "About you" comes first in both (onboardingPath).
+        // The bank account and "About you" come next either way; not compliant → then the KYC form (onboardingPath).
         case 'kyc_done':
         case 'kyc_form': router.replace(onboardingPath((await api<{ user: Me }>('/api/me')).user)); return true
         case 'wait_for_kra': router.replace('/kyc/pending'); return true
@@ -84,7 +84,7 @@ function KycChecking() {
   }
 
   return (
-    <Screen back="/funds" title="KYC">
+    <Screen back="/kyc" title="KYC">
       <div className="center">
         {!stop && <Spinner />}
         <h2>{stop ? stop.title : 'Checking your KYC…'}</h2>

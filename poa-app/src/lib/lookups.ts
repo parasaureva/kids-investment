@@ -5,7 +5,6 @@ import { decrypt, encrypt } from './crypto'
 import { CONSENTS, recordConsent } from './consents'
 import { ApiError } from './http'
 import { poa } from './poa'
-import { isSimulated, simulatedAnswer } from './lookup-sandbox'
 
 // "Fetch my details" (consent boxes on /login): Cybrilla's Lookup APIs, https://poa.cybrilla.com/docs/additional-apis/lookups
 //   Customer data  POST /v2/customer_data_lookups  { source_ref_id, name, phone_number, consent }  → GET /v2/customer_data_lookups/:id
@@ -77,8 +76,7 @@ export async function startFromLogin(user: Row, input: { customer: boolean; bank
 
 /**
  * Starts one lookup (consent already recorded) and saves its row. Cybrilla answers "Partner is not whitelisted for ZTO
- * usage" until it turns the Lookup APIs on for our account; that becomes a plain 503. In the sandbox, test numbers are
- * answered by src/lib/lookup-sandbox.ts instead of Cybrilla.
+ * usage" when the Lookup APIs aren't on for our account; that becomes a plain 503.
  */
 async function startLookup(user: Row, type: LookupType, name: string | null, consentAt: Date, ip: string | null) {
   const col = await cols()
@@ -87,29 +85,24 @@ async function startLookup(user: Row, type: LookupType, name: string | null, con
   }
   const sourceRefId = crypto.randomUUID()
   let res: PoaLookup
-  const simulated = isSimulated(user.phone)
-  if (simulated) {
-    res = { id: `sim_${sourceRefId}`, status: 'pending' }
-  } else {
-    const consent = { collected_at: consentAt.toISOString().slice(0, 19), text: CONSENTS[CONSENT_TYPE[type]].text, mode: 'checkbox', ip_address: ipv4(ip) }
-    const json = type === 'customer_data'
-      ? { source_ref_id: sourceRefId, name, phone_number: user.phone, consent }
-      : { source_ref_id: sourceRefId, phone_number: user.phone, consent }
-    try {
-      res = await poa<PoaLookup>('POST', PATH[type], { json, userId: user._id, redact: REDACT })
-    } catch (e) {
-      const details = (e as ApiError).details as { field?: string }[] | undefined
-      if (Array.isArray(details) && details.some((d) => d.field === 'partner')) {
-        throw new ApiError(503, 'lookup_unavailable', 'Fetching your details isn\u2019t available right now. Please fill them in yourself.')
-      }
-      throw e
+  const consent = { collected_at: consentAt.toISOString().slice(0, 19), text: CONSENTS[CONSENT_TYPE[type]].text, mode: 'checkbox', ip_address: ipv4(ip) }
+  const json = type === 'customer_data'
+    ? { source_ref_id: sourceRefId, name, phone_number: user.phone, consent }
+    : { source_ref_id: sourceRefId, phone_number: user.phone, consent }
+  try {
+    res = await poa<PoaLookup>('POST', PATH[type], { json, userId: user._id, redact: REDACT })
+  } catch (e) {
+    const details = (e as ApiError).details as { field?: string }[] | undefined
+    if (Array.isArray(details) && details.some((d) => d.field === 'partner')) {
+      throw new ApiError(503, 'lookup_unavailable', 'Fetching your details isn\u2019t available right now. Please fill them in yourself.')
     }
+    throw e
   }
   const status = statusOf(res.status)
   await col.insertOne({
     user_id: user._id, type, lookup_id: res.id, source_ref_id: sourceRefId, phone_number: user.phone,
     name_sent: type === 'customer_data' ? name : null, status, consent_at: consentAt, created_at: new Date(), updated_at: new Date(),
-    ...(simulated ? { simulated: true } : {}), ...storedData(status, res.data),
+    ...storedData(status, res.data),
   })
 }
 
@@ -158,9 +151,7 @@ function storedData(status: string, data: Record<string, unknown> | null | undef
 export async function refreshLookups(user: Row) {
   const col = await cols()
   for (const row of await col.find({ user_id: user._id, status: 'pending' }).toArray()) {
-    const res = row.simulated
-      ? simulatedAnswer(row.type as LookupType, row.phone_number as string, row.name_sent as string | null)
-      : await poa<PoaLookup>('GET', `${PATH[row.type as LookupType]}/${row.lookup_id}`, { userId: user._id, redact: REDACT })
+    const res = await poa<PoaLookup>('GET', `${PATH[row.type as LookupType]}/${row.lookup_id}`, { userId: user._id, redact: REDACT })
     const status = statusOf(res.status)
     if (status !== 'pending') await col.updateOne({ _id: row._id }, { $set: { status, ...storedData(status, res.data), updated_at: new Date() } })
   }

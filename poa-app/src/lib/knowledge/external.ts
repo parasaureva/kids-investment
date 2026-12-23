@@ -21,9 +21,9 @@ export const EXTERNALS: External[] = [
       'Location is `geolocation`, not `geo_location` as the docs say.',
       'Phone isd must be +91, not 91.',
       'POA returns 429 on quick successive calls; the app passes it on as poa_rate_limited.',
-      'Lookup APIs answer "Partner is not whitelisted for ZTO usage" until Cybrilla enables them for Aureva Wealth (the app shows a friendly 503).',
+      'The Lookup APIs work in the sandbox since 23 Dec 2026. Before that they answered "Partner is not whitelisted for ZTO usage" (the app shows a friendly 503 if that comes back).',
       'DigiLocker and e-sign need a person to open the links: not testable automatically.',
-      'KYC Forms API (early access) is not a full KYC: residents only, Aadhaar via DigiLocker as the only proof, fresh only when the KRA has no record, no rejected / deactivated KYC, and it ends at submission to the KRA (see User flow → step 5).',
+      'KYC Forms API (early access) is not a full KYC: residents only, Aadhaar via DigiLocker as the only proof, fresh only when the KRA has no record, no rejected / deactivated KYC, and it ends at submission to the KRA (see User flow → step 7).',
     ],
   },
   {
@@ -37,21 +37,6 @@ export const EXTERNALS: External[] = [
       'Investor profile name, gender, occupation and PAN are locked once set (a wrong one means a new profile).',
       'FinPrim debits each SIP instalment from the UPI Autopay mandate by itself, with retries; no cron needed (docs.fintechprimitives.com/fp-cybrillapoa-gateway/upi-autopay-debits). The app calls POST /api/pg/payments/nach only for “Pay again” after a FAILED debit.',
       'A cancelled SIP still reads "active" for a few seconds.',
-    ],
-  },
-  {
-    name: 'ONDC (orders through POA as seller app)', what: 'The ONDC buyer-app flow: /search, /select, /init, /confirm, /status, /update and their callbacks',
-    host: 'POA’s BPP URI (from Cybrilla), registry https://preprod.registry.ondc.org', auth: 'Ed25519-signed requests; callbacks verified against the registry',
-    env: ['ONDC_SUBSCRIBER_ID', 'ONDC_BAP_URI', 'ONDC_BPP_ID', 'ONDC_BPP_URI', 'ONDC_ARN', 'ONDC_EUIN', 'ONDC_SIGNING_PRIVATE_KEY', 'ONDC_ENCRYPTION_PRIVATE_KEY', 'ONDC_UNIQUE_KEY_ID', 'ONDC_REQUEST_ID', 'ONDC_REGISTRY_URL', 'ONDC_REGISTRY_ENCRYPTION_PUBLIC_KEY', 'ADMIN_TOKEN'],
-    docs: [
-      { label: 'POA ONDC API', url: 'https://poa.cybrilla.com/docs/api' },
-      { label: 'ONDC signing', url: 'https://github.com/ONDC-Official/developer-docs/blob/main/registry/signing-verification.md' },
-      { label: 'ONDC onboarding', url: 'https://github.com/ONDC-Official/developer-docs/blob/main/registry/Onboarding%20of%20Participants.md' },
-    ],
-    usedFor: ['Built: signing, callbacks, message log, lumpsum order screens (src/lib/ondc/)', 'Not in use: orders go through FinPrim today'],
-    gotchas: [
-      'Ordering uses FinPrim today, so most ONDC settings aren’t set yet (Env variables → ONDC orders). Keys: `node scripts/ondc-keys.mjs` (already run; they are in .env.local and on Vercel).',
-      'Before the first order: a public HTTPS domain, ONDC registration, POA’s BPP id / URI from Cybrilla, our ARN and EUIN. `/api/catalog/sync` lists any setting still missing.',
     ],
   },
   {

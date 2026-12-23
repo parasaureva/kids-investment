@@ -9,7 +9,6 @@ export type Access =
   | 'user'     // logged-in investor (session cookie from OTP login)
   | 'admin'    // Admin pages: open in development, email + CONSOLE_PASSWORD sign-in on the deployed sandbox site (src/proxy.ts)
   | 'cron'     // Authorization: Bearer CRON_SECRET
-  | 'partner'  // called by Cybrilla POA / the ONDC registry, signed
   | 'browser'  // the investor's browser, sent back by POA after DigiLocker / e-sign / a form
 
 export type Field = { name: string; type: string; required?: boolean; note: string }
@@ -26,14 +25,14 @@ export type Endpoint = {
   body?: Field[]
   response?: string       // short example, JSON
   errors?: string[]       // "409 kyc_not_started: …"
-  calls?: string[]        // Cybrilla / FinPrim / ONDC calls it makes
+  calls?: string[]        // Cybrilla / FinPrim calls it makes
   writes?: string[]       // collections it changes
 }
 
 export type EnvVar = {
   name: string
   group: string
-  need: 'required' | 'optional' | 'deploy' | 'ondc' // deploy = only on Vercel; ondc = needed for ONDC orders
+  need: 'required' | 'optional' | 'deploy' // deploy = only on Vercel
   purpose: string
   example?: string
   source?: string         // where to get the value
@@ -54,6 +53,7 @@ export type FlowStep = {
   calls: string[]         // Cybrilla / FinPrim calls
   writes: string[]        // collections
   notes?: string[]        // rules, edge cases
+  todo?: string           // set = the step isn't finished: shown with a "To do" badge and this text
 }
 
 export type Collection = { name: string; what: string; writtenBy: string }

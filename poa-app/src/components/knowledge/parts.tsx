@@ -16,7 +16,6 @@ const ACCESS: Record<Access, [string, string]> = {
   user: ['Investor', 'Logged-in investor (session cookie)'],
   admin: ['Console', 'Open in development; on the deployed sandbox site, sign in on /admin/login (CONSOLE_EMAIL + CONSOLE_PASSWORD)'],
   cron: ['Cron', 'Authorization: Bearer CRON_SECRET'],
-  partner: ['POA / ONDC', 'Called by Cybrilla POA or the ONDC registry, signed'],
   browser: ['Redirect', 'The investor’s browser, sent back by POA'],
 }
 export function AccessTag({ access }: { access: Access }) {

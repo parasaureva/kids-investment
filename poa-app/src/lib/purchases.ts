@@ -103,18 +103,15 @@ export async function setupOf(user: Row) {
     throw new ApiError(409, 'not_ready', 'Finish setting up your investment account before investing')
   }
   const defaults = (account.data?.folio_defaults ?? {}) as Obj
-  const [bank, phone, email] = await Promise.all([
-    ud.collection('bank_accounts').findOne({ user_id: user._id, fp_id: defaults.payout_bank_account ?? { $exists: true } }),
-    ud.collection('phone_numbers').findOne({ user_id: user._id, ...(defaults.communication_mobile_number ? { fp_id: defaults.communication_mobile_number } : {}) }),
-    ud.collection('email_addresses').findOne({ user_id: user._id, ...(defaults.communication_email_address ? { fp_id: defaults.communication_email_address } : {}) }),
-  ])
+  const bank = await ud.collection('bank_accounts').findOne({ user_id: user._id, fp_id: defaults.payout_bank_account ?? { $exists: true } })
   const bankOldId = bank?.data?.old_id
   if (typeof bankOldId !== 'number') throw new ApiError(409, 'no_bank_account', 'Your bank account isn’t set up for payments yet')
-  const mobile = (phone?.data?.number as string) ?? user.phone
-  const mail = (email?.data?.email as string) ?? user.email
+  const mobile = user.phone as string
+  // The email registered on FinPrim (src/lib/onboarding.ts), which can differ from the one typed at the PAN step.
+  const mail = (user.finprim_contact?.email ?? user.email) as string
   if (!mobile || !mail) throw new ApiError(409, 'no_contact', 'Your investment account has no mobile number or email')
   return {
-    account: account.fp_id as string, bankOldId,
+    account: account.fp_id as string, accountOldId: (account.data?.old_id as number) ?? null, bankOldId,
     bank: `${bank?.bank_name ?? bank?.data?.bank_name ?? 'Bank'} XXXX${bank?.account_number_last4 ?? String(bank?.data?.account_number ?? '').slice(-4)}`,
     mobile, email: mail,
   }

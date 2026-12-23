@@ -94,13 +94,13 @@ export function useRedirect(where: (me: Me) => string | null) {
 /** Where to send the user when they tap Invest / continue onboarding, from their stage + KYC status. */
 export function onboardingPath(me: Me): string {
   switch (me.onboarding_stage) {
-    // Sign-up order: PAN (/kyc) → bank account (/bank) → KYC result (/kyc/checking) → About you (/about) → nominee
-    // (/onboarding). The KYC check starts when the PAN is saved and runs while the user adds the bank account.
+    // Sign-up order: PAN (/kyc) → KYC check (/kyc/checking) → bank account (/bank) → About you (/about) → KYC form if
+    // needed (/kyc/form) → nominee (/onboarding).
     case 'PHONE_VERIFIED': return '/kyc'
     case 'KYC_STARTED':
       if (me.kyc_status === 'NOT_STARTED') return '/kyc' // PAN, name or date of birth didn't match: fix them first
-      if (!me.has_bank_account) return '/bank'
-      return me.kyc_status === 'NOT_COMPLIANT' || me.kyc_status === 'FORM_IN_PROGRESS' ? (me.has_about ? '/kyc/form' : '/about') : '/kyc/checking'
+      if (me.kyc_status !== 'NOT_COMPLIANT' && me.kyc_status !== 'FORM_IN_PROGRESS') return '/kyc/checking'
+      return !me.has_bank_account ? '/bank' : !me.has_about ? '/about' : '/kyc/form'
     case 'KYC_SUBMITTED': return '/kyc/pending'
     case 'KYC_VERIFIED': return !me.has_bank_account ? '/bank' : !me.has_about ? '/about' : '/onboarding'
     default: return '/funds'
@@ -141,7 +141,7 @@ export const pct = (v: number | null | undefined) =>
   v === null || v === undefined ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(2)}%`
 
 export const inr = (n: number | null | undefined, digits = 0) =>
-  n === null || n === undefined ? '—' : `₹${n.toLocaleString('en-IN', { maximumFractionDigits: digits, minimumFractionDigits: digits })}`
+  n === null || n === undefined ? '—' : `${n < 0 ? '-' : ''}₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: digits, minimumFractionDigits: digits })}`
 
 /** A lumpsum order as GET /api/orders/[id] returns it (src/lib/purchases.ts → purchaseView). `step` decides the screen. */
 export type OrderStep = 'checking' | 'confirm' | 'finishing' | 'link' | 'pay' | 'collect' | 'due' | 'debit' | 'processing' | 'done' | 'failed' | 'cancelled'
@@ -206,6 +206,49 @@ export const SIP_LABEL: Record<SipStep, { label: string; tone: '' | 'positive' |
   completed: { label: 'Completed', tone: '' },
   failed: { label: 'Failed', tone: 'danger' },
   cancelled: { label: 'Cancelled', tone: '' },
+}
+
+type Fund = { name: string; fund_house: string | null }
+
+/** One fund in one folio, as FinPrim reports it (src/lib/holdings.ts). `redeemable_*` is what can be sold today. */
+export type Holding = {
+  isin: string; folio_number: string; units: number; redeemable_units: number; value: number | null; redeemable_amount: number
+  invested: number | null; gain: number | null; gain_percent: number | null; nav: number | null; nav_date: string | null; as_on: string | null
+}
+export type Holdings = {
+  totals: { value: number | null; invested: number | null; gain: number | null; gain_percent: number | null }
+  holdings: (Holding & { fund: Fund })[]
+  processing: { order_id: string; isin: string; fund: Fund; amount: number; state: string; sip_id: string | null; scheduled_on: string | null }[]
+}
+
+/** A redemption or SWP instalment (src/lib/redemptions.ts → redemptionRow). `step` decides the screen. */
+export type RedemptionStep = 'checking' | 'confirm' | 'due' | 'processing' | 'done' | 'failed' | 'cancelled'
+export type Redemption = {
+  id: string; old_id: number | null; step: RedemptionStep; state: string; isin: string; fund: Fund; folio_number: string | null
+  amount: number | null; units: number | null; all: boolean; swp_id: string | null
+  created_at: string | null; scheduled_on: string | null; traded_on: string | null
+  redeemed_amount: number | null; redeemed_units: number | null; nav: number | null
+  failure: { code: string | null; message: string } | null; pays_to?: string | null
+}
+export const REDEMPTION_LABEL: Record<RedemptionStep, { label: string; tone: '' | 'positive' | 'warning' | 'danger' }> = {
+  checking: { label: 'Being checked', tone: '' },
+  confirm: { label: 'Confirm with OTP', tone: 'warning' },
+  due: { label: 'Scheduled', tone: '' },
+  processing: { label: 'With the fund house', tone: '' },
+  done: { label: 'Redeemed', tone: 'positive' },
+  failed: { label: 'Failed', tone: 'danger' },
+  cancelled: { label: 'Cancelled', tone: '' },
+}
+/** What was asked for: "₹1,000", "10.5 units" or "All units". */
+export const redemptionAsk = (r: Redemption) => (r.all ? 'All units' : r.amount !== null ? inr(r.amount) : `${r.units} units`)
+
+/** An SWP (src/lib/swps.ts → swpView). Same steps as a SIP, so SIP_LABEL gives its badge. */
+export type Swp = {
+  id: string; step: SipStep; state: string; isin: string; fund: Fund; folio_number: string | null
+  amount: number; frequency: string; installment_day: number | null; number_of_installments: number | null; remaining_installments: number | null
+  start_date: string | null; end_date: string | null; next_installment_date: string | null; previous_installment_date: string | null
+  created_at: string | null; activated_at: string | null; cancelled_at: string | null; failure: string | null
+  pays_to?: string | null; instalments?: Redemption[]
 }
 
 export const FREQUENCY_LABEL: Record<string, string> = { monthly: 'Monthly', daily: 'Daily (business days)', calendar_day_daily: 'Daily (every day)' }

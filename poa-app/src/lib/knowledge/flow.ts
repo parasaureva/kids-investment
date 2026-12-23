@@ -7,11 +7,10 @@ export const FLOW_DIAGRAM = `Login (mobile + 2 optional lookup boxes + OTP)
    │  boxes ticked → bank lookup → its account holder name → details lookup
    ▼
 Funds (browse, no KYC) ── Invest ──▶ PAN details (PAN, name, DOB, email; pre-filled if fetched)
-                                        │  KYC check starts, runs in the background
                                         ▼
-                         Bank account (₹1 check, pre-filled if fetched)
+                                    KYC check
                                         ▼
-                                   KYC result
+             Bank account (pre-filled if fetched; real ₹1 check: to do)
                      ┌──────────────────┴──────────────────┐
               KYC-registered                        Not KYC-registered
                      │                                     │
@@ -43,39 +42,41 @@ export const STEPS: FlowStep[] = [
     calls: ['GET /v2/bank_account_lookups/:id', 'POST + GET /v2/customer_data_lookups'], writes: ['poa_user_data.lookups'],
     notes: [
       'Our endpoints wrap Cybrilla’s Lookup APIs: the browser never calls Cybrilla (the client secret stays on the server). GET /api/lookups checks the pending lookups with Cybrilla, stores the answer encrypted and returns it mapped to the screens’ fields; POST /api/lookups/customer starts the details lookup with the name the user types; POST /api/lookups/skip drops it ("Fill in myself").',
-      'Sandbox: numbers ending 3751 / 3753 / 0000 are answered by our own simulator (src/lib/lookup-sandbox.ts), not by Cybrilla, whose docs give no lookup test numbers. 3751 / 3753 follow Cybrilla’s sandbox PAN rule (…3751… KYC-registered, …3753… not); 0000 = nothing found.',
+      'Every number goes to Cybrilla; its sandbox answers with test data and has no list of test numbers.',
       'Until Cybrilla enables it, real numbers get "not available" and fill in themselves.',
     ],
   },
   {
     n: '3', title: 'PAN details', screen: '/kyc',
     user: 'Checks PAN, name, DOB, email (pre-filled and marked "Fetched for you" when fetched; all editable), taps Continue (no consent box: agreed at login; the tap is recorded as kyc_data_consent).',
-    app: 'Saves PAN / name / DOB on the user and starts the POA KYC check (KYC readiness with the KRAs, PAN / name / DOB with the Income Tax database). The check runs while the user adds the bank account.',
+    app: 'Saves PAN / name / DOB on the user and starts the POA KYC check (KYC readiness with the KRAs, PAN / name / DOB with the Income Tax database).',
     apis: ['POST /api/kyc/start'], calls: ['POST /poa/pre_verifications'],
     writes: ['poa_user_data.users', 'poa_user_data.consents', 'poa_user_data.pre_verifications'],
     notes: [
+      'Coming back after KYC is verified (Back from Bank account) shows the details read-only: the check was made on exactly these.',
       'POST /api/kyc/start wraps POA’s pre-verification API: it validates the PAN (and that no other number uses it), records the consent, saves the details and creates the pre-verification.',
-      'PAN comes first because the bank check sends POA the PAN and name with the account.',
     ],
   },
   {
-    n: '4', title: 'Bank account', screen: '/bank',
-    user: 'Checks the account number, IFSC and type (pre-filled and marked "Fetched for you" from the bank lookup; editable), taps Verify account (no consent box: agreed at login; the tap is recorded as bank_verification), then Continue.',
-    app: 'POA sends ₹1 and checks the name on the account against the PAN name; the verified account becomes the default.',
-    apis: ['POST /api/bank-accounts', 'GET /api/bank-accounts/[id]'], calls: ['POST + GET /poa/pre_verifications'],
-    writes: ['poa_user_data.bank_accounts', 'poa_user_data.pre_verifications', 'poa_user_data.users'],
-    notes: ['Needs the PAN details saved (409 pan_needed otherwise), not a finished KYC check.', 'The payment mode is asked on About you and copied onto the account there.'],
-  },
-  {
-    n: '5', title: 'KYC result', screen: '/kyc/checking',
-    user: 'Usually nothing: the check started at the PAN step and is normally finished by now.',
-    app: 'Turns POA’s result into the next screen: KYC-registered → About you; not registered → About you, then the KYC form; under process → wait for the KRA; mismatch → back to PAN details.',
+    n: '4', title: 'KYC check', screen: '/kyc/checking',
+    user: 'Waits a few seconds while the check started at the PAN step finishes.',
+    app: 'Turns POA’s result into the next screen: KYC-registered → bank account; not registered → bank account and About you, then the KYC form; under process → wait for the KRA; mismatch → back to PAN details.',
     apis: ['GET /api/kyc/status', 'POST /api/kyc/recheck'], calls: ['GET /poa/pre_verifications/:id'],
     writes: ['poa_user_data.users', 'poa_user_data.pre_verifications'],
     notes: [
       'GET /api/kyc/status asks POA each time, but only while a check is in progress.',
-      'fix_details: back to /kyc with what didn’t match; after fixing, the bank step is skipped (already verified) and the result shows again.',
+      'fix_details: back to /kyc with what didn’t match; after fixing, the check runs again.',
+      'If KYC can’t be confirmed, the user can still open PAN details, Bank account and About you. The nominee and investing wait until KYC is verified.',
     ],
+  },
+  {
+    n: '5', title: 'Bank account', screen: '/bank',
+    todo: 'The real ₹1 check doesn’t work yet. Cybrilla’s sandbox only simulates it: accounts ending 1193 verify, 1515 fail, any other stays pending. It still has to be tested with a real account on Cybrilla’s production API.',
+    user: 'Checks the account number, IFSC and type (pre-filled and marked "Fetched for you" from the bank lookup; editable), taps Verify account (no consent box: agreed at login; the tap is recorded as bank_verification), then Continue.',
+    app: 'Asks POA to send ₹1 and check the name on the account against the PAN name; a verified account becomes the default.',
+    apis: ['POST /api/bank-accounts', 'GET /api/bank-accounts/[id]'], calls: ['POST + GET /poa/pre_verifications'],
+    writes: ['poa_user_data.bank_accounts', 'poa_user_data.pre_verifications', 'poa_user_data.users'],
+    notes: ['Changing the PAN or name before KYC is verified cancels earlier bank checks (details_changed): the account has to be verified again.', 'Comes after the KYC check, but opens as soon as the PAN is saved. The API itself needs the PAN details saved (409 pan_needed otherwise).', 'The payment mode is asked on About you and copied onto the account there.'],
   },
   {
     n: '6', title: 'About you (page 1 of 2)', screen: '/about',
@@ -118,5 +119,13 @@ export const STEPS: FlowStep[] = [
     apis: ['POST /api/orders', 'POST /api/orders/[id]/otp', 'POST /api/orders/[id]/confirm', 'POST /api/mandates', 'POST /api/sips', 'POST /api/sips/[id]/confirm'],
     calls: ['/v2/mf_purchases', '/v2/mf_purchase_plans', '/api/pg/mandates', '/api/pg/payments/*'],
     writes: ['poa_app.fp_purchases', 'poa_app.fp_purchase_plans', 'poa_app.fp_mandates', 'poa_app.fp_payments'],
+  },
+  {
+    n: '10', title: 'Holdings and taking money out', screen: '/holdings → /redeem/[isin] → /redemptions/[id] · /swps/[id]',
+    user: 'Sees what they hold, then redeems an amount, units or everything, or starts an SWP (a fixed amount every month). Confirms with an OTP.',
+    app: 'Holdings are read live from FinPrim, not stored. FinPrim reviews the redemption or SWP, then takes the investor’s consent; the money goes to the registered bank account. FinPrim makes each SWP payout by itself; no mandate needed.',
+    apis: ['GET /api/holdings', 'POST /api/redemptions', 'POST /api/redemptions/[id]/confirm', 'POST /api/swps', 'POST /api/swps/[id]/confirm'],
+    calls: ['/api/oms/investment_accounts/:old_id/holdings', '/v2/mf_redemptions', '/v2/mf_redemption_plans'],
+    writes: ['poa_app.fp_redemptions', 'poa_app.fp_redemption_plans'],
   },
 ]

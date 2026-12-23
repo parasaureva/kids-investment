@@ -4,35 +4,14 @@ import { titleText } from './fund-sync'
 
 // Fund data. The app's fund list and fund pages use poa_references.fp_funds: FinPrim's Fund Scheme V2 object for every
 // Treasury scheme_master ISIN FinPrim has (src/lib/fund-sync.ts). purchaseRules (scheme_master) gives the cut-off time.
-// LISTED / fundCard (surplo's mf_data.amfi_data) are kept only for the old, unused ONDC order code (src/lib/orders.ts).
-
-export const LISTED = { active: 'yes', empanelled: { $nin: ['No', 'no'] } }
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-export const planOf = (schemePlan: string | undefined) => (/direct/i.test(schemePlan ?? '') ? 'Direct' : 'Regular')
 
 /** Repairs text saved with the wrong encoding in surplo's data, e.g. "Childrenâ€™s" → "Children’s". */
 const MOJIBAKE: [string, string][] = [['â€™', '’'], ['â€˜', '‘'], ['â€œ', '“'], ['â€\u009d', '”'], ['â€“', '–'], ['â€”', '—'], ['Â ', ' ']]
 export function cleanText<T>(v: T): T {
   if (typeof v !== 'string') return v
   return MOJIBAKE.reduce((s, [bad, good]) => s.split(bad).join(good), v as string).trim() as T
-}
-
-export function fundCard(a: Document) {
-  return {
-    isin: a.isin_growth as string,
-    name: cleanText((a.scheme_plan as string) || (a.fund_name as string)),
-    fund_name: cleanText(a.fund_name as string),
-    fund_house: cleanText(a.fund_house ?? null),
-    category: cleanText(a.category ?? null),
-    sub_category: cleanText(a.sub_category ?? null),
-    plan: planOf(a.scheme_plan),
-    nav: num(a.latest_nav) !== null ? { value: a.latest_nav as number, date: (a.latest_nav_date as string) ?? null } : null,
-    returns: {
-      '1m': num(a.return_1m), '6m': num(a.return_6m), '1y': num(a.return_1y),
-      '3y_cagr': num(a.cagr_3y), '5y_cagr': num(a.cagr_5y), since_inception_cagr: num(a.si_cagr),
-    },
-  }
 }
 
 // ── The fund list (poa_references.fp_funds: FinPrim's Fund Scheme V2 object per ISIN, src/lib/fund-sync.ts) ──

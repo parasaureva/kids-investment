@@ -49,6 +49,12 @@ export type AboutAnswers = z.infer<typeof About>
 /** Users whose KYC check asked for POA's KYC form. */
 export const needsKycForm = (user: Row) => user.kyc_status === 'NOT_COMPLIANT' || user.kyc_status === 'FORM_IN_PROGRESS'
 
+/**
+ * "About you" is answered. If the KYC form turned out to be needed only after the answers were saved, they don't have its
+ * declaration (or location), so the page is shown again, filled in.
+ */
+export const hasAbout = (user: Row) => Boolean(user.about) && (!needsKycForm(user) || Boolean(user.about.kyc_declarations))
+
 /** Saves the answers on the user (and the KYC declaration as a consent, when given). */
 export async function saveAbout(user: Row, a: AboutAnswers, ip: string | null) {
   if (needsKycForm(user) && !a.kyc_declarations) {

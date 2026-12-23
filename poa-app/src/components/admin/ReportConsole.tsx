@@ -46,8 +46,6 @@ export default function ReportConsole({ resourceKey }: { resourceKey: string }) 
 
   if (!resource?.report || !op) return <div className="fpc-body"><div className="note error">Unknown report</div></div>
 
-  const source = resource.report.source === 'app' ? 'the app\'s KYC records' : 'FinPrim'
-
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     const errs = validate(fields, values)
@@ -63,8 +61,8 @@ export default function ReportConsole({ resourceKey }: { resourceKey: string }) 
       } else if (r.report_run && resource!.report!.unique) {
         const x = r.report_run
         setInfo(x.row_count
-          ? `${x.row_count} row${x.row_count === 1 ? '' : 's'} from ${source}: ${x.inserted ?? 0} new, ${x.updated ?? 0} changed, ${x.unchanged ?? 0} already saved as they are.`
-          : `${source === 'FinPrim' ? 'FinPrim returned' : 'The report found'} no rows for these filters, so nothing changed.`)
+          ? `${x.row_count} row${x.row_count === 1 ? '' : 's'} from FinPrim: ${x.inserted ?? 0} new, ${x.updated ?? 0} changed, ${x.unchanged ?? 0} already saved as they are.`
+          : `FinPrim returned no rows for these filters, so nothing changed.`)
         setVersion((v) => v + 1)
       } else if (r.report_run) {
         setInfo(r.report_run.row_count
@@ -95,7 +93,7 @@ export default function ReportConsole({ resourceKey }: { resourceKey: string }) 
       <form className="fpc-op" onSubmit={submit}>
         <div className="fpc-op-head">
           <span className={`fpc-method ${op.method.toLowerCase()}`}>{op.method}</span>
-          <code>{op.path || 'built by this app'}</code>
+          <code>{op.path}</code>
           <span className="spacer" />
           {op.path && <a className="fpc-link" href={docLink(op)} target="_blank" rel="noreferrer">Docs ↗</a>}
         </div>
@@ -107,7 +105,7 @@ export default function ReportConsole({ resourceKey }: { resourceKey: string }) 
           <button type="button" className="fpc-textbtn" onClick={() => { setValues({}); setFieldErrors({}) }}>Reset</button>
           <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Running…' : 'Run report'}</button>
         </div>
-        {last && <JsonPanel title={`${source === 'FinPrim' ? 'FinPrim response' : 'Report output'} (${last.status}, ${last.ms} ms)`} value={last.response} open={false} />}
+        {last && <JsonPanel title={`FinPrim response (${last.status}, ${last.ms} ms)`} value={last.response} open={false} />}
       </form>
 
       <div className="fpc-op">
@@ -130,7 +128,7 @@ export default function ReportConsole({ resourceKey }: { resourceKey: string }) 
                 <p className="dim small">One row per {unique}, with the values from the latest run that changed it. Running again updates these rows; it never adds copies.</p>
                 <DataTable title={resource.label} rows={saved.rows} columns={[...resource.columns, 'updated_at']} statusField={statusField} />
               </>
-            ) : <p className="dim small">Nothing saved yet. Run the report; each row {source === 'FinPrim' ? 'FinPrim returns' : 'it finds'} is saved once here.</p>
+            ) : <p className="dim small">Nothing saved yet. Run the report; each row FinPrim returns is saved once here.</p>
           )
           : !saved.runs.length ? <p className="dim small">No saved runs yet. Run the report; any rows FinPrim returns are saved here.</p>
           : (

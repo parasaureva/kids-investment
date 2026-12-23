@@ -11,7 +11,6 @@ export const STACK: { name: string; what: string }[] = [
   { name: 'MongoDB (driver 7)', what: 'Four databases of our own on Atlas, plus Surplo’s fund data read-only. See Databases.' },
   { name: 'Cybrilla POA', what: 'KYC check, KYC form (signature, DigiLocker, e-sign), bank ₹1 check, Lookup APIs. Partner keys POA_CLIENT_*.' },
   { name: 'FinPrim (cybrillapoa gateway)', what: 'Investor profile, investment account, funds, orders, SIPs, mandates, payments, reports. Keys FP_CLIENT_*.' },
-  { name: 'ONDC', what: 'Built for ordering through POA as the seller app; not in use yet (orders go through FinPrim).' },
   { name: 'Vercel', what: 'Hosting (Mumbai, bom1) and the nightly cron (vercel.json).' },
 ]
 
@@ -19,15 +18,14 @@ export const STACK: { name: string; what: string }[] = [
 export const FOLDERS: { path: string; what: string }[] = [
   { path: 'src/app/<page>/page.tsx', what: 'Screens: login, kyc, about, bank, onboarding, funds, invest, orders, sips, mandates, profile, admin, dev, knowledge' },
   { path: 'src/app/api/**/route.ts', what: 'Our API (API endpoints page). Thin: parse the body, call a src/lib function, return JSON' },
-  { path: 'src/app/ondc/', what: 'ONDC callbacks (signed POSTs from POA)' },
   { path: 'src/lib/', what: 'The logic: kyc.ts, about.ts, bank.ts, onboarding.ts, lookups.ts, purchases.ts, sips.ts, fund-sync.ts …' },
   { path: 'src/lib/poa.ts, src/lib/finprim.ts', what: 'Clients for Cybrilla POA and FinPrim (tokens, logging to poa_api_logs, error mapping)' },
-  { path: 'src/lib/db.ts', what: 'Database helpers: userDataDb(), appDb(), referencesDb(), reportsDb(), fundsDb(), mfDataDb(), fundDetailsDb()' },
+  { path: 'src/lib/db.ts', what: 'Database helpers: userDataDb(), appDb(), referencesDb(), reportsDb(), fundsDb()' },
   { path: 'src/lib/client.ts', what: 'Browser helpers: api(), useMe(), onboardingPath() (which page comes next)' },
   { path: 'src/lib/knowledge/', what: 'This Knowledge tab’s content: edit these files to update it' },
   { path: 'src/components/', what: 'ui.tsx (Screen, fields, navbar), admin/, knowledge/' },
   { path: 'src/proxy.ts', what: 'Password gate for /admin and /knowledge on the deployed site' },
-  { path: 'scripts/', what: 'setup-db, move-user-collections, build-temp-isin, ondc-keys, vercel-env, check-knowledge' },
+  { path: 'scripts/', what: 'setup-db, move-user-collections, build-temp-isin, vercel-env, check-knowledge' },
   { path: 'master-db/', what: 'Reference tables from the POA docs (ref_*) and the schema workbook' },
   { path: 'README.md', what: 'Longer notes per feature, and the POA docs’ mistakes found while testing' },
 ]
@@ -43,5 +41,6 @@ export const RULES = [
 
 export const PEOPLE: { who: string; role: string }[] = [
   { who: 'Kunal', role: 'Built the app so far (Dec 2026)' },
-  { who: 'Paras (Cybrilla)', role: 'Cybrilla contact: POA / FinPrim sandbox, Lookup API whitelisting, screen review' },
+  { who: 'Paras (Aureva)', role: 'Aureva’s side: decisions, agreements and go-live with Cybrilla' },
+  { who: 'Cybrilla', role: 'POA / FinPrim: sandbox, Lookup API whitelisting, screen review, production credentials. Support: poa.support@cybrilla.com (POA), fpsupport@cybrilla.com (FinPrim), customerservice@cybrilla.com (go-live)' },
 ]
